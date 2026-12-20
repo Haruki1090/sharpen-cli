@@ -33,7 +33,7 @@ export async function generate(draft: string, model: string, key: string, send: 
   try {
     r = await send(endpoint, {
       method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
-      headers: {"Authorization": "Bearer " + key, "Content-Type": "application/json", "User-Agent": "sharpen-cli/0.2.0", "x-opencode-session": crypto.randomUUID()},
+      headers: {"Authorization": "Bearer " + key, "Content-Type": "application/json", "User-Agent": "sharpen-cli/1.0.0", "x-opencode-session": crypto.randomUUID()},
       body: JSON.stringify({model, max_tokens: 1000, messages: [{role:"system",content:SYSTEM},{role:"user",content:source}]})
     });
   } catch { throw new Error("モデルへ接続できませんでした。"); }

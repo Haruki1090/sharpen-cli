@@ -1,1 +1,1 @@
-{"name":"sharpen-cli","version":"0.2.0","private":true,"type":"module","scripts":{"demo":"bun run src/cli.ts --demo","test":"bun test"}}
+{"name":"sharpen-cli","version":"1.0.0","private":true,"type":"module","scripts":{"demo":"bun run src/cli.ts --demo","test":"bun test"}}

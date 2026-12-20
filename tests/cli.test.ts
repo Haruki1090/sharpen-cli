@@ -92,3 +92,20 @@ test("status requests remain a draft even if the model asks about scope", async 
   assert.equal(await generate(source,{provider:"opencode-go",model:"mock",key:"mock-key"},send),expected);
   assert.equal(validate(source,expected),expected);
 });
+
+
+test("the rewrite asks for evidence and a falsifier without granting actions", async () => {
+  const source = "保存後に値が消える原因だけ調べて。@src/save.ts を見て。修正しない。";
+  const result = "保存後に値が消える原因を、@src/save.ts と実際の保存前後の値を照らして特定してください。原因と考えた処理を通らなくても同じ症状が出るか確認し、事実と推測を分けて報告してください。修正しない。";
+  const send: typeof fetch = async (_url, options) => {
+    const messages = JSON.parse(String(options?.body)).messages;
+    assert.equal(messages.length,2);
+    assert.equal(messages[1].content,source);
+    for (const phrase of ["良い結果","証拠","どう確かめるか","結論を見直す","小さく元に戻せる検証","成果物、関係者","単純な依頼には4項目を無理に入れない","診断や思考過程は出力せず"]) {
+      assert.ok(messages[0].content.includes(phrase),phrase);
+    }
+    return Response.json({choices:[{finish_reason:"stop",message:{content:result}}]});
+  };
+  assert.equal(await generate(source,{provider:"opencode-go",model:"mock",key:"mock-key"},send),result);
+  assert.throws(()=>validate(source,result.replace("修正しない。","修正してください。")));
+});

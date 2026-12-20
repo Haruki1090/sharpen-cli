@@ -53,3 +53,16 @@ test("Claude Code 2.1.353: NBSP and auto mode footer", () => {
 test("Claude active mode footer without optional agents hint", () => {
   assert.equal(readComposer("────────────────────────\n❯\u00a0DraftX7_FIXTURE\n────────────────────────\n  ⏵⏵ auto mode on (shift+tab to cycle)             ◐ medium · /effort\n","claude"),"DraftX7_FIXTURE");
 });
+
+test("Claude Code accepts a recognized custom status above its mode footer", () => {
+  const status = "  \uf09b main  fixture-repo  3*0  Opus 4.7  $0.07 ¥11 9%";
+  const mode = "  ⏵⏵ auto mode on (shift+tab to cycle)";
+  const rendered = (draft: string, footer: string) =>
+    [rule, "❯\u00a0" + draft, rule, footer].join("\n");
+  const draft = "一覧の並び順が戻る。原因だけ調べて。";
+  assert.equal(readComposer(rendered(draft, status + "\n" + mode), "claude"), draft);
+  assert.equal(readComposer(rendered("⏳ Sharpening...", status + "\n" + mode), "claude"), "⏳ Sharpening...");
+  assert.equal(readComposer(rendered(draft, "  other status\n" + mode), "claude"), null);
+  assert.equal(readComposer(rendered(draft, status + "\n" + status + "\n" + mode), "claude"), null);
+  assert.equal(readComposer(rendered(draft + "\n  wrapped", status + "\n" + mode), "claude"), null);
+});

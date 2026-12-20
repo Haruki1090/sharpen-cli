@@ -3,6 +3,7 @@ const prompt = {codex: /^ *› (.+)$/u, claude: /^ *❯[ \u00a0](.+)$/u};
 const rule = /^ *─{8,} *$/u;
 const codexFooter = /^ +\? for shortcuts(?: +\d{1,3}% context left)? *$/u;
 const claudeFooter = /^ +(?:\? for shortcuts|(?:⏵⏵|⏸) (?:accept edits on|plan mode on|bypass permissions on|auto mode on)(?: \(shift\+tab to cycle\))?(?:[ ·]+[^\x00-\x1f]*)?) *$/u;
+const claudeStatus = /^ +\uf09b [^\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]{1,300} +(?:Opus|Sonnet|Haiku) \d+(?:\.\d+)+ +\$\d+(?:\.\d+)?(?: +¥[\d,.]+)? +\d{1,3}% *$/u;
 const unsafe = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
 const attachment = /\[(?:Image|Pasted(?: Content)?|File|Attachment)\b/i;
 
@@ -31,7 +32,10 @@ export function readComposer(screen: string, agent: Agent): string | null {
     }
     if (rows.slice(-8).some(r => /^ *(?:[•·] )?Working\b.*\besc to interrupt\b/i.test(r))) return null;
   } else {
-    if (claudeFooter.test(rows.at(-1) ?? "")) { rows.pop(); popBlanks(); }
+    if (claudeFooter.test(rows.at(-1) ?? "")) {
+      rows.pop(); popBlanks();
+      if (claudeStatus.test(rows.at(-1) ?? "")) { rows.pop(); popBlanks(); }
+    }
     if (!rule.test(rows.pop() ?? "")) return null;
     row = rows.pop();
     if (!rule.test(rows.pop() ?? "")) return null;

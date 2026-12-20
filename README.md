@@ -1,36 +1,46 @@
 # Sharpen for Rex
 
-コーディングエージェントに送る前に下書きを整え、原文と提案を見比べる。自動貼り付け・送信はしない。
+Turn a rough draft into a clearer request before sending it to a coding agent. Compare the original and proposal, then copy the result yourself.
 
-## オフラインで試す
+[日本語](README.ja.md)
 
-Node.js 24 と Rex が必要。
+## 1. Check startup
+
+On a Mac with Rex and Node.js 24+, clone the repo and run:
 
 ```sh
 git clone https://github.com/Haruki1090/sharpen-cli.git
 cd sharpen-cli
 node src/cli.ts --demo
+pwd
 node -p 'require("node:fs").realpathSync(process.execPath)'
 ```
 
-Rexの `init.lua`（通常 `~/.config/rex/init.lua`）の末尾に追加。2つのパスは実際の絶対パスに置き換える。
+The demo shows a **fixed example**. It checks that the CLI starts and renders, not that a model can rewrite your draft. It makes no API request.
+
+Append this to your Rex `init.lua` (normally `~/.config/rex/init.lua`). Use the checkout path and the Node path printed above:
 
 ```lua
-local root = "/path/to/sharpen-cli"
+local root = "/absolute/path/to/sharpen-cli"
 dofile(root .. "/rex/init.lua")({
   root = root,
-  runtime = "/path/to/node",
-  -- model = "deepseek-v4.1-flash",
-  -- credential = "keychain",
+  runtime = "/absolute/path/to/node",
 })
 ```
 
-`rex config check && rex config reload` を実行し、パレットで **Sharpen: オフラインデモ** を選ぶ。Rex内のターミナルなら `rex do sharpen_demo` でも開ける。
+**Note:** With fnm, `command -v node` may point to a temporary shell-specific path under `fnm_multishells`. Use the resolved path from the last command instead.
 
-## 自分の下書きを整える（macOS）
+Run `rex config check && rex config reload`, then search the Rex command palette for **Sharpen: オフラインデモ**. If it is missing, check that the reload printed `generation:`. A successful config check alone does not load the action. From a terminal inside Rex, you can also run `rex do sharpen_demo`.
 
-1. 「キーチェーンアクセス」で「ログイン」を選び、新規パスワード項目を作る。項目名は `sharpen-cli.opencode-go`、アカウント名は `opencode-go`、パスワード欄に個人のOpenCode Goキーを入力する。キーは `init.lua` やシェル履歴に書かない。
-2. 上の `model` と `credential` のコメントを外し、Rexの設定を再読み込みする。
-3. パレットの **Sharpen: 貼り付けた下書きを整える（OpenCode Go）** を開く。下書き → 別行に `::end` → 確認コードの順に入力し、提案を読んで手でコピーする。
+## 2. Configure a model and start using Sharpen
 
-キーは送信確認の後にだけ取得する。macOSにアクセスを聞かれたら、意図した試行のときだけ「今回のみ許可」（または「許可」）を選ぶ。「常に許可」は不要。許可を取り消した場合は送信しない。`model` を省略すれば固定デモのみ。会社データは使わない。[OpenCode Go](https://opencode.ai/docs/console/go/)
+1. Open **Keychain Access**, select **login**, and create a new password item. Set the item name to `sharpen-cli.opencode-go`, the account to `opencode-go`, and the password to your personal OpenCode Go API key. Do not put the key in `init.lua`. If Sharpen cannot retrieve it, check that the item is in **login** and that both names match exactly.
+2. Add these fields inside the existing `dofile` configuration and run `rex config check && rex config reload` again:
+
+   ```lua
+   model = "deepseek-v4.1-flash",
+   credential = "keychain",
+   ```
+
+   Without `model`, Rex registers only the startup check. Use the [OpenCode Go API model ID](https://models.opencode.ai/providers/opencode-go/) without the `opencode-go/` prefix. DeepSeek Flash requires [Global regions](https://opencode.ai/docs/console/go/#enable-restricted-models) in your personal workspace.
+3. Open **Sharpen: 貼り付けた下書きを整える（OpenCode Go）**. Paste a fictional draft first, enter `::end` on its own line, then enter the confirmation code shown. If macOS asks, choose **Allow Once**. Review the proposal and copy it manually. Do not send company drafts through a personal key.

@@ -3,7 +3,7 @@ import {createHash} from "node:crypto";
 import {basename, isAbsolute} from "node:path";
 import {pathToFileURL} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
-import {checked, SYSTEM, validate} from "./core.ts";
+import {checked, rewriteInstructions, validate} from "./core.ts";
 import {credential} from "./credential.ts";
 import {isProvider, requestRewrite, RewriteRequestError} from "./provider.ts";
 import {readComposer} from "./composer.ts";
@@ -128,7 +128,7 @@ async function cli() {
   }
   let key: string;
   const result = await inlineRewrite(rexPort(rexCall(binary),sid,bid,process.getuid()),
-    draft => requestRewrite(provider,draft,SYSTEM,model,key), undefined,
+    draft => requestRewrite(provider,draft,rewriteInstructions(draft),model,key), undefined,
     async () => { key = await credential(mode,provider); });
   process.exitCode = {applied:0,unsupported:20,changed:21,"not-rendered":22,
     credential:23,provider:24,refused:25,failed:26,timeout:27,network:28,

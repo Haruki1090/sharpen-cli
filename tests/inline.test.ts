@@ -109,3 +109,40 @@ test("validation failure restores the draft only when the marker is unchanged", 
   assert.equal(await inlineRewrite(p, async () => proposal),"refused");
   assert.deepEqual(p.writes,[marker,source]);
 });
+
+test("rewrites only the selected Claude history entry through Rex without Enter", async () => {
+  const source = "保存後の並び順を調べて。修正しない。";
+  const proposal = "保存後に並び順が変わる原因を調べて。修正しない。";
+  const line = "─".repeat(66);
+  let composer = source;
+  let history = true;
+  const sent: string[] = [];
+  const p = rexPort(async (method, payload: any) => {
+    if (method.endsWith(".process")) return {foreground:{pid:33,user_id:501,path:"/bin/claude"}};
+    if (method.endsWith(".input_mode")) return {canonical:false,echo:false};
+    if (method.endsWith(".modes")) return {modes:[{name:"bracketed_paste",set:true}]};
+    if (method.endsWith(".format")) return {eof:true,content:[
+      "Not the selected history entry",
+      history ? "─── History 2/13 " + line : line,
+      "❯ " + composer,
+      line,
+      "  \uf09b main  fixture-repo  3*0  Opus 4.7  $0.07 ¥11 9%",
+      "  ⏵⏵ auto mode on (shift+tab to cycle)",
+    ].join("\n")};
+    if (method.endsWith(".write")) {
+      const data: string = payload.args.data;
+      assert.match(data,/^\x05\x15\x1b\[200~[^\r\n]+\x1b\[201~$/u);
+      composer = data.slice(8,-6);
+      history = false;
+      return {bytes_written:Buffer.byteLength(data)};
+    }
+    assert.fail(method);
+  },"session:01","block:02",501);
+  assert.equal(await inlineRewrite(p, async draft => {
+    sent.push(draft);
+    assert.equal(composer,marker);
+    return proposal;
+  }),"applied");
+  assert.deepEqual(sent,[source]);
+  assert.equal(composer,proposal);
+});

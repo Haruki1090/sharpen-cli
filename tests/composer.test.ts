@@ -66,3 +66,15 @@ test("Claude Code accepts a recognized custom status above its mode footer", () 
   assert.equal(readComposer(rendered(draft, status + "\n" + status + "\n" + mode), "claude"), null);
   assert.equal(readComposer(rendered(draft + "\n  wrapped", status + "\n" + mode), "claude"), null);
 });
+
+test("Claude history accepts only a single visible entry in the composer", () => {
+  const top = "─── History 12/99 " + rule;
+  const render = (draft: string, divider = top) =>
+    [divider, "❯ " + draft, rule, "  ? for shortcuts"].join("\n");
+  assert.equal(readComposer(render("visible draft"),"claude"),"visible draft");
+  for (const draft of ["first\n  continued","/help","[Image #1]"]) {
+    assert.equal(readComposer(render(draft),"claude"),null);
+  }
+  assert.equal(readComposer(render("draft",top.replace("History","Search")),"claude"),null);
+  assert.equal(readComposer("  History 12/99\n❯ visible draft","claude"),null);
+});

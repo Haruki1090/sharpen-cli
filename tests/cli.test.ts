@@ -59,3 +59,21 @@ test('CLI supports direct providers without cross-key fallback or implicit provi
   const invalid=run(['--provider','unknown-service','--model','model-test'],'架空入力');
   assert.match(invalid.stderr,/接続先とモデル/);
 });
+
+
+test("the model sees exact constraints as literal data, and cannot drop them", async () => {
+  const source = "一覧の並び順が戻る。再現できたときだけ @src/example.ts を修正して。再現しなかったら変更しない。";
+  const preferred = "一覧の保存後に並び順が戻るか確認する。再現できたときだけ @src/example.ts を修正して。再現しなかったら変更しない。";
+  for (const candidate of [preferred, preferred.replace("変更しない","そのままにする")]) {
+    const send: typeof fetch = async (_url, options) => {
+      const messages = JSON.parse(String(options?.body)).messages;
+      assert.equal(messages[1].content,source);
+      const required = JSON.parse(messages[0].content.split("\n").at(-1));
+      assert.deepEqual(required,["@src/example.ts","変更しない","再現できたときだけ @src/example.ts を修正して"]);
+      return Response.json({choices:[{finish_reason:"stop",message:{content:candidate}}]});
+    };
+    const run = generate(source,{provider:"opencode-go",model:"mock",key:"mock-key"},send);
+    if (candidate === preferred) assert.equal(await run,preferred);
+    else await assert.rejects(run);
+  }
+});

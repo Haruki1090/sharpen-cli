@@ -5,7 +5,7 @@ import {pathToFileURL} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
 import {checked, SYSTEM, validate} from "./core.ts";
 import {credential} from "./credential.ts";
-import {isProvider, requestRewrite} from "./provider.ts";
+import {isProvider, requestRewrite, RewriteRequestError} from "./provider.ts";
 import {readComposer} from "./composer.ts";
 
 type Agent = "codex" | "claude";
@@ -41,12 +41,13 @@ export async function inlineRewrite(port: Port, model: (draft: string) => Promis
       await wait();
     }
     if (!loading) return "not-rendered";
-    const reject = async (reason: "provider" | "refused") => {
+    const reject = async (reason: RewriteRequestError["outcome"] | "refused") => {
       try { await restore(); } catch { /* Do not retry a terminal write. */ }
       return reason;
     };
     let candidate: string;
-    try { candidate = await model(draft); } catch { return await reject("provider"); }
+    try { candidate = await model(draft); }
+    catch (error) { return await reject(error instanceof RewriteRequestError ? error.outcome : "provider"); }
     let proposal: string;
     try { proposal = validate(draft, candidate); } catch { return await reject("refused"); }
     if (/^[!/]/u.test(proposal.trimStart()) || proposal === marker) return await reject("refused");
@@ -130,7 +131,8 @@ async function cli() {
     draft => requestRewrite(provider,draft,SYSTEM,model,key), undefined,
     async () => { key = await credential(mode,provider); });
   process.exitCode = {applied:0,unsupported:20,changed:21,"not-rendered":22,
-    credential:23,provider:24,refused:25,failed:26}[result];
+    credential:23,provider:24,refused:25,failed:26,timeout:27,network:28,
+    auth:29,access:30,limit:31,truncated:32}[result];
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   cli().catch(() => { process.exitCode = 1; });

@@ -4,6 +4,14 @@ export function isProvider(value: unknown): value is Provider {
   return value === "opencode-go" || value === "openai" || value === "anthropic";
 }
 
+export class RewriteRequestError extends Error {
+  readonly outcome: "timeout" | "network" | "auth" | "access" | "limit" | "truncated" | "provider";
+  constructor(outcome: RewriteRequestError["outcome"], message: string) {
+    super(message);
+    this.outcome = outcome;
+  }
+}
+
 const endpoints: Record<Provider, string> = {
   "opencode-go": "https://opencode.ai/inference/go/openai/v1/chat/completions",
   openai: "https://api.openai.com/v1/responses",
@@ -66,21 +74,39 @@ export async function requestRewrite(
     headers.Authorization = "Bearer " + credential;
     headers["x-opencode-session"] = crypto.randomUUID();
     body = {model, max_tokens:1000, messages:[{role:"system",content:system},{role:"user",content:draft}]};
+    if (/^deepseek-v4(?:[.-]|$)/i.test(model)) body.thinking = {type:"disabled"};
   }
 
+  const signal = AbortSignal.timeout(30000);
   let response: Response;
   try {
     response = await send(endpoints[provider], {
-      method:"POST", redirect:"error", signal:AbortSignal.timeout(15000),
+      method:"POST", redirect:"error", signal,
       headers, body:JSON.stringify(body),
     });
   } catch {
-    throw new Error("モデルへ接続できませんでした。");
+    throw signal.aborted
+      ? new RewriteRequestError("timeout","モデルの応答がタイムアウトしました。")
+      : new RewriteRequestError("network","モデルへ接続できませんでした。");
   }
-  if (!response.ok) throw new Error("モデルがリクエストを受理しませんでした (HTTP " + response.status + ")。");
+  if (!response.ok) {
+    const outcome = response.status === 401 ? "auth" : response.status === 403 ? "access"
+      : response.status === 429 ? "limit" : "provider";
+    throw new RewriteRequestError(outcome,"モデルがリクエストを受理しませんでした (HTTP " + response.status + ")。");
+  }
   let payload: unknown;
   try { payload = await response.json(); }
-  catch { throw new Error("モデルの応答形式を確認できませんでした。"); }
+  catch {
+    throw signal.aborted
+      ? new RewriteRequestError("timeout","モデルの応答がタイムアウトしました。")
+      : new RewriteRequestError("provider","モデルの応答形式を確認できませんでした。");
+  }
+  const data = object(payload);
+  if ((provider === "opencode-go" && object(arr(data.choices)[0]).finish_reason === "length") ||
+      (provider === "openai" && object(data.incomplete_details).reason === "max_output_tokens") ||
+      (provider === "anthropic" && data.stop_reason === "max_tokens")) {
+    throw new RewriteRequestError("truncated","モデルの応答が出力上限で打ち切られました。");
+  }
   const proposal = responseText(provider, payload);
   if (!proposal?.trim() || proposal.includes(credential))
     throw new Error("安全に表示できる完全な書き換えを取得できませんでした。");

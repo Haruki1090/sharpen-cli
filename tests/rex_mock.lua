@@ -49,7 +49,7 @@ assert(not pcall(configure,{root="/tmp/sharpen",runtime="/opt/bin/node",provider
 
 local ctx = {session_id="session:0001",block_id="block:0002"}
 for code, message in pairs({[21]="terminal changed", [23]="API key could not be read",
-  [24]="model request failed", [25]="did not preserve"}) do
+  [24]="model request failed", [25]="did not preserve", [29]="HTTP 401", [31]="HTTP 429", [32]="cut off"}) do
   rex.exec = function() return {ok=false,code=code,stderr="do not display this"} end
   local success, response = pcall(actions.sharpen_inline.run,ctx)
   assert(not success and response:find(message,1,true) and not response:find("do not display this",1,true))

@@ -64,7 +64,7 @@ return function(opts)
         end
         for _, arg in ipairs({opts.root .. "/src/inline.ts", opts.rex_binary, ctx.session_id, ctx.block_id,
           opts.model, opts.credential or "env", provider}) do argv[#argv+1] = arg end
-        local ok, result = pcall(rex.exec, argv, {cwd=opts.root, timeout=75, stdout=false, stderr=false,
+        local ok, result = pcall(rex.exec, argv, {cwd=opts.root, timeout=100, stdout=false, stderr=false,
           env={REX_SERVER=false, REX_SESSION=false, REX_BLOCK=false, REX_CLIENT=false}})
         running[ctx.block_id] = nil
         if not ok or not result then
@@ -79,6 +79,12 @@ return function(opts)
             [24] = "The model request failed or returned no complete rewrite.",
             [25] = "The rewrite did not preserve the draft's constraints and was not applied.",
             [26] = "The terminal could not complete the rewrite.",
+            [27] = "The model did not respond within 30 seconds.",
+            [28] = "Sharpen could not connect to the model provider.",
+            [29] = "The provider rejected the API key (HTTP 401).",
+            [30] = "The provider denied access to this model or account (HTTP 403).",
+            [31] = "The provider rate limit or usage allowance was reached (HTTP 429).",
+            [32] = "The model response was cut off at its output limit.",
           }
           error((reasons[result.code] or "Sharpen stopped unexpectedly.") .. " Nothing was submitted to the coding agent.", 0)
         end

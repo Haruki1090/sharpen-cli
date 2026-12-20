@@ -80,3 +80,21 @@ test("never retries or falls back on failure and blocks key in body",async()=>{
     e=>e instanceof Error && /接続できません/.test(e.message) && !e.message.includes(secret));
   assert.equal(calls,1);
 });
+
+test("DeepSeek V4 on Go rewrites without spending its output on reasoning", async () => {
+  const reply = await requestRewrite("opencode-go", "draft", "system", "deepseek-v4.1-flash", "synthetic-key",
+    async (_url, config) => {
+      assert.deepEqual(JSON.parse(String(config?.body)).thinking, {type:"disabled"});
+      return Response.json({choices:[{finish_reason:"stop",message:{content:"rewrite"}}]});
+    });
+  assert.equal(reply,"rewrite");
+});
+test("Go access, quota and truncated responses are classified without disclosing payloads", async () => {
+  for (const [status,outcome] of [[401,"auth"],[403,"access"],[429,"limit"]] as const) {
+    await assert.rejects(requestRewrite("opencode-go","draft","system","model","synthetic-key",
+      async () => new Response("not for output", {status})), {outcome});
+  }
+  await assert.rejects(requestRewrite("opencode-go","draft","system","model","synthetic-key",
+    async () => Response.json({choices:[{finish_reason:"length",message:{content:"partial"}}]})),
+    {outcome:"truncated"});
+});

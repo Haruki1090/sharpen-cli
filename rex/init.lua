@@ -4,6 +4,11 @@ return function(opts)
   assert(type(opts.root) == "string" and opts.root:sub(1,1) == "/", "sharpen: root must be absolute")
   assert(type(opts.runtime) == "string" and opts.runtime:sub(1,1) == "/", "sharpen: runtime must be absolute")
 
+  local provider = opts.provider or "opencode-go"
+  local labels = {["opencode-go"]="OpenCode Go", openai="OpenAI", anthropic="Anthropic"}
+  local provider_label = labels[provider]
+  assert(provider_label, "sharpen: provider must be opencode-go, openai, or anthropic")
+
   local function open(ctx, flags)
     if ctx.server ~= nil then error("Sharpen is available in a local Rex session only.") end
     local cmd = { opts.runtime }
@@ -46,7 +51,7 @@ return function(opts)
     rex.action{
       name = "sharpen_inline",
       title = "Sharpen: Rewrite draft in place",
-      description = "Sends the focused local Codex or Claude Code draft to your configured OpenCode Go model. Does not press Enter.",
+      description = "Sends the focused local Codex or Claude Code draft to " .. provider_label .. ". Does not press Enter.",
       run = function(ctx)
         if ctx.server ~= nil or not ctx.session_id or not ctx.block_id then
           error("Sharpen needs a focused local Codex or Claude Code pane.")
@@ -59,7 +64,7 @@ return function(opts)
           argv[#argv+1] = "run"
         end
         for _, arg in ipairs({opts.root .. "/src/inline.ts", opts.rex_binary, ctx.session_id, ctx.block_id,
-          opts.model, opts.credential or "env"}) do argv[#argv+1] = arg end
+          opts.model, opts.credential or "env", provider}) do argv[#argv+1] = arg end
         local ok, result = pcall(rex.exec, argv, {cwd=opts.root, timeout=75, stdout=false, stderr=false,
           env={REX_SERVER=false, REX_SESSION=false, REX_BLOCK=false, REX_CLIENT=false}})
         running[ctx.block_id] = nil
@@ -74,10 +79,10 @@ return function(opts)
     assert(type(opts.model) == "string" and opts.model:match("^[%w][%w_.:/%-]*$"), "sharpen: invalid model id")
     rex.action{
       name = "sharpen_review",
-      title = "Sharpen: Review a draft (OpenCode Go)",
-      description = "Paste a draft into a separate window, confirm the API request, and review the proposal.",
+      title = "Sharpen: Review a draft",
+      description = "Paste a draft into a separate window, confirm the request to " .. provider_label .. ", and review the proposal.",
       run = function(ctx)
-        local flags = {"--interactive", "--provider", "opencode-go", "--model", opts.model}
+        local flags = {"--interactive", "--provider", provider, "--model", opts.model}
         if opts.credential then
           flags[#flags + 1] = "--credential"
           flags[#flags + 1] = opts.credential

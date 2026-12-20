@@ -33,5 +33,16 @@ configure{root="/tmp/sharpen",runtime="/opt/bin/node",model="test-model",credent
 assert(not pcall(actions.sharpen_inline.run,{server="remote",session_id="s",block_id="b"}))
 assert(not child)
 actions.sharpen_inline.run({session_id="session:0001",block_id="block:0002"})
-assert(table.concat(child.argv," ") == "/opt/bin/node /tmp/sharpen/src/inline.ts /opt/bin/rex session:0001 block:0002 test-model keychain")
+assert(table.concat(child.argv," ") == "/opt/bin/node /tmp/sharpen/src/inline.ts /opt/bin/rex session:0001 block:0002 test-model keychain opencode-go")
 assert(child.opts.stdout == false and child.opts.stderr == false and child.opts.env.REX_SERVER == false)
+
+for _, provider in ipairs({"openai","anthropic"}) do
+  configure{root="/tmp/sharpen",runtime="/opt/bin/node",provider=provider,model="test-model",
+    credential="keychain",inline=true,rex_binary="/opt/bin/rex"}
+  assert(actions.sharpen_review.title=="Sharpen: Review a draft")
+  actions.sharpen_review.run({})
+  assert(table.concat(opened.command," "):find(" --provider "..provider.." ",1,true))
+  actions.sharpen_inline.run({session_id="session:0001",block_id="block:0002"})
+  assert(child.argv[#child.argv]==provider)
+end
+assert(not pcall(configure,{root="/tmp/sharpen",runtime="/opt/bin/node",provider="unsupported"}))

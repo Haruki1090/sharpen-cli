@@ -34,16 +34,27 @@ Run `rex config check && rex config reload`, then search the Rex command palette
 
 ## 2. Configure a model and start using Sharpen
 
-1. Open **Keychain Access**, select **login**, and create a new password item. Set the item name to `sharpen-cli.opencode-go`, the account to `opencode-go`, and the password to your personal OpenCode Go API key. Do not put the key in `init.lua`. If Sharpen cannot retrieve it, check that the item is in **login** and that both names match exactly.
+Choose one API. This selects where Sharpen sends the draft; it does not select the coding agent. If you omit `provider`, existing configurations still use OpenCode Go.
+
+| `provider` | API | Environment variable | Keychain name / account |
+| --- | --- | --- | --- |
+| `opencode-go` | [OpenCode Go](https://opencode.ai/docs/console/go/#endpoints) | `OPENCODE_GO_API_KEY` | `sharpen-cli.opencode-go` / `opencode-go` |
+| `openai` | [OpenAI Responses](https://learn.chatgpt.com/api/reference/resources/responses/methods/create) | `OPENAI_API_KEY` | `sharpen-cli.openai` / `openai` |
+| `anthropic` | [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create) | `ANTHROPIC_API_KEY` | `sharpen-cli.anthropic` / `anthropic` |
+
+1. Open **Keychain Access**, select **login**, and create a new password item. Use the item name and account from the table, and enter the API key for that provider in the password field. Do not put the key in `init.lua`. If Sharpen cannot retrieve it, check that the item is in **login** and that both names match exactly.
 2. Add these fields inside the existing `dofile` configuration and run `rex config check && rex config reload` again:
 
    ```lua
+   provider = "opencode-go",
    model = "deepseek-v4.1-flash",
    credential = "keychain",
    ```
 
+   To switch providers, set `provider` and a model ID available on that API. Use `credential = "env"` if the Rex process already has the matching environment variable. Keys are not shared between providers, and requests never fall back to another API.
+
    Without `model`, Rex registers only the startup check. Use the [OpenCode Go API model ID](https://models.opencode.ai/providers/opencode-go/) without the `opencode-go/` prefix. DeepSeek Flash requires [Global regions](https://opencode.ai/docs/console/go/#enable-restricted-models) in your personal workspace.
-3. Open **Sharpen: Review a draft (OpenCode Go)**. Paste a fictional draft first, enter `::end` on its own line, then enter the confirmation code shown. If macOS asks, choose **Allow Once**. Review the proposal and copy it manually. Do not send company drafts through a personal key.
+3. Open **Sharpen: Review a draft**. Paste a fictional draft first, enter `::end` on its own line, then enter the confirmation code shown. If macOS asks, choose **Allow Once**. Review the proposal and copy it manually. Do not send company drafts through a personal key.
 
 ## Optional: rewrite in place in Rex
 
@@ -56,6 +67,7 @@ local sharpen_root = "/absolute/path/to/sharpen-cli"
 dofile(sharpen_root .. "/rex/init.lua")({
   root = sharpen_root,
   runtime = "/absolute/path/to/node",
+  provider = "opencode-go",
   model = "deepseek-v4.1-flash",
   credential = "keychain",
   inline = true,
@@ -67,6 +79,6 @@ Replace the three absolute paths with your checkout, the resolved Node executabl
 
 Run `rex config check && rex config reload`, then choose **Sharpen: Rewrite draft in place** from a local Codex CLI or Claude Code pane. To use a free shortcut, add `rex.bind("alt+space", "sharpen_inline")` below the block.
 
-Use this only with personal drafts. Invoking the action authorizes sending the detected draft to OpenCode Go; there is no second confirmation screen. It reads a terminal snapshot locally to identify the draft, but sends only that draft. The existing preview action still asks for confirmation.
+Use this only with personal drafts. Invoking the action authorizes sending the detected draft to the configured API; there is no second confirmation screen. It reads a terminal snapshot locally to identify the draft, but sends only that draft. The existing preview action still asks for confirmation.
 
 The inline action targets recognized **single-line** composers. It does not touch shells, remote panes, or unrecognized layouts. If it sees an edit while waiting, it leaves the current input alone. On a request failure it restores the original only if its loading text is still in the same composer. Review the result and press Enter yourself.

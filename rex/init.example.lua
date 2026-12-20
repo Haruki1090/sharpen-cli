@@ -8,5 +8,6 @@ dofile(root .. "/rex/init.lua")({
   -- credential = "keychain",
   -- inline = true,
   -- rex_binary = "/absolute/path/to/rex", -- macOS キーチェーンを使う場合だけ（既定は env）
+  -- provider = "opencode-go", -- or "openai" / "anthropic"
   -- model = "your-opencode-go-model-id",
 })

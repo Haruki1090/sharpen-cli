@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {EXAMPLE, PROPOSAL, validate, generate, endpoint} from '../src/core.ts';
+import {EXAMPLE, PROPOSAL, validate, generate} from '../src/core.ts';
 const bun = !!process.versions.bun;
 const run = (args: string[], input?: string) => spawnSync(process.execPath, [...(bun?['--no-env-file','run']:[]), 'src/cli.ts',...args], {encoding:'utf8', input, env: {PATH: process.env.PATH, LANG:'C.UTF-8'}});
 test('demo offline: Japanese labels, scope and literals', () => {
@@ -17,16 +17,16 @@ test('rejects control chars, lost references and credentials without echo', ()=>
 });
 test('provider uses explicit text, stable route, non-redirecting request; mocked',async()=>{
   const send=(async (url: string, init: RequestInit)=>{
-    assert.equal(url,endpoint);assert.equal(init.redirect,'error');assert.ok(init.signal);
+    assert.equal(url,"https://opencode.ai/inference/go/openai/v1/chat/completions");assert.equal(init.redirect,'error');assert.ok(init.signal);
     const h=new Headers(init.headers); assert.match(h.get('user-agent')!,/^sharpen-cli/); assert.ok(h.get('x-opencode-session'));
     const body=JSON.parse(String(init.body));assert.equal(body.model,'mock'); assert.equal(body.messages.length,2);assert.equal(body.messages[1].content,EXAMPLE); assert.equal(body.tools,undefined);
     return Response.json({choices:[{finish_reason:'stop',message:{content:PROPOSAL}}]});
   }) as typeof fetch;
-  assert.equal(await generate(EXAMPLE,'mock','mock-key',send),PROPOSAL);
+  assert.equal(await generate(EXAMPLE,{provider:'opencode-go',model:'mock',key:'mock-key'},send),PROPOSAL);
 });
 test('bad provider responses stay fail-closed',async()=>{
   const send=(async ()=>Response.json({choices:[{finish_reason:'length',message:{content:PROPOSAL}}]})) as typeof fetch;
-  await assert.rejects(()=>generate(EXAMPLE,'mock','mock-key',send),/完了/);
+  await assert.rejects(()=>generate(EXAMPLE,{provider:'opencode-go',model:'mock',key:'mock-key'},send));
 });
 
 
@@ -47,4 +47,15 @@ test('bad draft precedes any Keychain access', ()=>{
 test('offline demo refuses credential flag before access', ()=>{
   const r=run(['--demo','--credential','keychain']);
   assert.equal(r.status,1); assert.match(r.stderr,/デモと実API/); assert.equal(r.stdout,'');
+});
+
+test('CLI supports direct providers without cross-key fallback or implicit provider', ()=>{
+  for (const [provider,variable] of [['openai','OPENAI_API_KEY'],['anthropic','ANTHROPIC_API_KEY']]) {
+    const r=run(['--provider',provider,'--model','synthetic-model'],'架空入力');
+    assert.equal(r.status,1);
+    assert.equal(r.stdout,'');
+    assert.ok(r.stderr.includes(variable));
+  }
+  const invalid=run(['--provider','unknown-service','--model','model-test'],'架空入力');
+  assert.match(invalid.stderr,/接続先とモデル/);
 });

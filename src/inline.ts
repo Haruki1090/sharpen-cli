@@ -5,6 +5,7 @@ import {pathToFileURL} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
 import {checked, generate, validate} from "./core.ts";
 import {credential} from "./credential.ts";
+import {isProvider} from "./provider.ts";
 import {readComposer} from "./composer.ts";
 
 type Agent = "codex" | "claude";
@@ -115,14 +116,14 @@ function rexCall(binary: string): RexCall {
 }
 
 async function cli() {
-  const [binary,sid,bid,model,mode] = process.argv.slice(2);
+  const [binary,sid,bid,model,mode,provider="opencode-go"] = process.argv.slice(2);
   if (!binary || !isAbsolute(binary) || !/^session:[0-9a-f-]+$/iu.test(sid ?? "") ||
       !/^block:[0-9a-f-]+$/iu.test(bid ?? "") || !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/u.test(model ?? "") ||
-      (mode !== "keychain" && mode !== "env") || typeof process.getuid !== "function") {
+      (mode !== "keychain" && mode !== "env") || !isProvider(provider) || typeof process.getuid !== "function") {
     process.exitCode = 1; return;
   }
   const result = await inlineRewrite(rexPort(rexCall(binary),sid,bid,process.getuid()),
-    async draft => generate(draft,model,await credential(mode)));
+    async draft => generate(draft,{provider,model,key:await credential(mode,provider)}));
   if (result !== "applied") process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)

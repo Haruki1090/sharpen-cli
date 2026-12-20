@@ -2,9 +2,10 @@ import {stdin, stdout, stderr, argv} from "node:process";
 import {randomInt} from "node:crypto";
 import {createInterface} from "node:readline";
 import {checked, validate, generate, EXAMPLE, PROPOSAL} from "./core.ts";
-import {credential} from "./credential.ts";
-const HELP = "使い方:\n  bun run src/cli.ts --demo [--output prompt]\n  bun --no-env-file run src/cli.ts --provider opencode-go --model <model-id> [--credential env|keychain] < draft.txt\n既定は原文と候補を表示するのみ。--output prompt は候補のみ表示します。\n";
-async function readInteractive() {
+import {credential, credentialSpec} from "./credential.ts";
+import {isProvider, type Provider} from "./provider.ts";
+const HELP = "使い方:\n  bun run src/cli.ts --demo [--output prompt]\n  bun --no-env-file run src/cli.ts --provider opencode-go|openai|anthropic --model <model-id> [--credential env|keychain] < draft.txt\n既定は原文と候補を表示するのみ。--output prompt は候補のみ表示します。\n";
+async function readInteractive(provider:Provider) {
   if (!stdin.isTTY) throw new Error("対話モードには専用のターミナルが必要です。");
   stderr.write("自分で選んだ下書きだけ貼り付け、最後に別の行で ::end と入力します。確定前は送信されません。\n");
   const rl = createInterface({input: stdin, terminal: false, crlfDelay: Infinity});
@@ -22,7 +23,7 @@ async function readInteractive() {
     }
     const source = checked(draft.join("\n"));
     const code = String(randomInt(100000, 1000000));
-    stderr.write("\n【OpenCode Go に送る下書き】\n"+source+"\n\n送ってよければ確認コード "+code+" を入力してください。他の入力は取り消しです。\n");
+    stderr.write("\n【"+credentialSpec[provider].label+" に送る下書き】\n"+source+"\n\n送ってよければ確認コード "+code+" を入力してください。他の入力は取り消しです。\n");
     const confirmation = await lines.next();
     if (confirmation.done || confirmation.value !== code) throw new Error("取り消しました。送信していません。");
     return source;
@@ -48,11 +49,12 @@ async function main() {
     source=EXAMPLE; proposal=validate(source,PROPOSAL);
   } else {
     const model = opt.get("--model");
-    if (opt.get("--provider")!=="opencode-go" || !model || !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(model))
+    const provider = opt.get("--provider");
+    if (!isProvider(provider) || !model || !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(model))
       throw new Error("接続先とモデルを明示してください。--help を参照。");
     if (opt.has("--interactive")) {
 
-      source=await readInteractive();
+      source=await readInteractive(provider);
     } else {
       if (stdin.isTTY) throw new Error("下書きは標準入力に渡してください。");
       stdin.setEncoding("utf8");
@@ -61,7 +63,7 @@ async function main() {
       source=checked(input);
 
     }
-    proposal=await generate(source,model,await credential(credentialMode));
+    proposal=await generate(source,{provider,model,key:await credential(credentialMode,provider)});
   }
   stdout.write(opt.has("--output") ? proposal+"\n" : "【原文】\n"+source+"\n\n【提案】\n"+proposal+"\n\nコーディングエージェントには未送信。禁止事項と権限が保たれているか読んでから使ってください。\n");
 }

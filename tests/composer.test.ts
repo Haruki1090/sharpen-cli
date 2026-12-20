@@ -78,3 +78,11 @@ test("Claude history accepts only a single visible entry in the composer", () =>
   assert.equal(readComposer(render("draft",top.replace("History","Search")),"claude"),null);
   assert.equal(readComposer("  History 12/99\n❯ visible draft","claude"),null);
 });
+
+test("Claude Code recognizes the status footer when the usage meter appears", () => {
+  const status = "  \uf09b main  fixture  1*0  Opus 4.7  ███░░ 42%  $0.17 ¥1,029 81%";
+  const mode = "  ⏵⏵ auto mode on · 1 task";
+  const rows = [rule, "❯\u00a0確認だけ。修正しない。", rule, status, mode];
+  assert.equal(readComposer(rows.join("\n"),"claude"),"確認だけ。修正しない。");
+  assert.equal(readComposer(rows.map(row => row === status ? status.replace("42%","unknown") : row).join("\n"),"claude"),null);
+});

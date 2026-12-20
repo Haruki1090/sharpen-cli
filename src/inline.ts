@@ -3,9 +3,9 @@ import {createHash} from "node:crypto";
 import {basename, isAbsolute} from "node:path";
 import {pathToFileURL} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
-import {checked, generate, validate} from "./core.ts";
+import {checked, SYSTEM, validate} from "./core.ts";
 import {credential} from "./credential.ts";
-import {isProvider} from "./provider.ts";
+import {isProvider, requestRewrite} from "./provider.ts";
 import {readComposer} from "./composer.ts";
 
 type Agent = "codex" | "claude";
@@ -13,7 +13,8 @@ type Snapshot = { agent: Agent; identity: string; draft: string; rendering?: str
 type Port = { read(): Promise<Snapshot | null>; replace(text: string): Promise<void> };
 export const marker = "⏳ Sharpening...";
 
-export async function inlineRewrite(port: Port, model: (draft: string) => Promise<string>, wait = () => sleep(70)) {
+export async function inlineRewrite(port: Port, model: (draft: string) => Promise<string>,
+    wait = () => sleep(70), prepare?: () => Promise<void>) {
   const original = await port.read();
   if (!original || original.draft === marker || original.draft.includes("\n") ||
       /^[!/]/u.test(original.draft.trimStart())) return "unsupported";
@@ -21,17 +22,16 @@ export async function inlineRewrite(port: Port, model: (draft: string) => Promis
   try { draft = checked(original.draft); } catch { return "unsupported"; }
   const same = (s: Snapshot | null, text: string) =>
     s?.agent === original.agent && s.identity === original.identity && s.draft === text;
-  let attempted = false;
   let loading: Snapshot | null = null;
   const sameRendering = (a: Snapshot | null, b: Snapshot | null) => a?.rendering === b?.rendering;
   const restore = async () => {
     const s = await port.read();
-    if (attempted && loading && same(s, marker) && sameRendering(s, loading)) await port.replace(original.draft);
+    if (loading && same(s, marker) && sameRendering(s, loading)) await port.replace(original.draft);
   };
+  try { await prepare?.(); } catch { return "credential"; }
   try {
     const before = await port.read();
     if (!same(before, original.draft) || !sameRendering(before, original)) return "changed";
-    attempted = true;
     await port.replace(marker);
 
     for (let attempt = 0; attempt < 12; attempt++) {
@@ -41,10 +41,15 @@ export async function inlineRewrite(port: Port, model: (draft: string) => Promis
       await wait();
     }
     if (!loading) return "not-rendered";
-    const proposal = validate(draft, await model(draft));
-    if (/^[!/]/u.test(proposal.trimStart()) || proposal === marker) {
-      await restore(); return "refused";
-    }
+    const reject = async (reason: "provider" | "refused") => {
+      try { await restore(); } catch { /* Do not retry a terminal write. */ }
+      return reason;
+    };
+    let candidate: string;
+    try { candidate = await model(draft); } catch { return await reject("provider"); }
+    let proposal: string;
+    try { proposal = validate(draft, candidate); } catch { return await reject("refused"); }
+    if (/^[!/]/u.test(proposal.trimStart()) || proposal === marker) return await reject("refused");
     const after = await port.read();
     if (!same(after, marker) || !sameRendering(after, loading)) return "changed";
     await port.replace(proposal);
@@ -120,9 +125,12 @@ async function cli() {
       (mode !== "keychain" && mode !== "env") || !isProvider(provider) || typeof process.getuid !== "function") {
     process.exitCode = 1; return;
   }
+  let key: string;
   const result = await inlineRewrite(rexPort(rexCall(binary),sid,bid,process.getuid()),
-    async draft => generate(draft,{provider,model,key:await credential(mode,provider)}));
-  if (result !== "applied") process.exitCode = 1;
+    draft => requestRewrite(provider,draft,SYSTEM,model,key), undefined,
+    async () => { key = await credential(mode,provider); });
+  process.exitCode = {applied:0,unsupported:20,changed:21,"not-rendered":22,
+    credential:23,provider:24,refused:25,failed:26}[result];
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   cli().catch(() => { process.exitCode = 1; });

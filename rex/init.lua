@@ -67,8 +67,20 @@ return function(opts)
         local ok, result = pcall(rex.exec, argv, {cwd=opts.root, timeout=75, stdout=false, stderr=false,
           env={REX_SERVER=false, REX_SESSION=false, REX_BLOCK=false, REX_CLIENT=false}})
         running[ctx.block_id] = nil
-        if not ok or not result or not result.ok then
-          error("Sharpen stopped: draft unavailable, changed, or rewrite failed. Nothing was submitted to the coding agent.")
+        if not ok or not result then
+          error("Sharpen could not start or the action timed out. Nothing was submitted to the coding agent.", 0)
+        end
+        if not result.ok then
+          local reasons = {
+            [20] = "No supported single-line draft was detected.",
+            [21] = "The terminal changed while Sharpen was running. The current input was left alone.",
+            [22] = "The loading indicator could not be confirmed. The model was not called.",
+            [23] = "The API key could not be read. Check the configured Keychain item or environment variable.",
+            [24] = "The model request failed or returned no complete rewrite.",
+            [25] = "The rewrite did not preserve the draft's constraints and was not applied.",
+            [26] = "The terminal could not complete the rewrite.",
+          }
+          error((reasons[result.code] or "Sharpen stopped unexpectedly.") .. " Nothing was submitted to the coding agent.", 0)
         end
       end,
     }

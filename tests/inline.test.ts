@@ -31,12 +31,12 @@ test("change during request is preserved", async () => {
 });
 test("provider failure restores only the surviving marker", async () => {
   const p = fake();
-  assert.equal(await inlineRewrite(p, async () => {throw new Error("provider");}),"failed");
+  assert.equal(await inlineRewrite(p, async () => {throw new Error("provider");}),"provider");
   assert.deepEqual(p.writes,[marker,original]);
 });
 test("never restore into a replacement process", async () => {
   const p = fake("claude");
-  assert.equal(await inlineRewrite(p, async () => {p.swap();throw new Error("provider");}),"failed");
+  assert.equal(await inlineRewrite(p, async () => {p.swap();throw new Error("provider");}),"provider");
   assert.deepEqual(p.writes,[marker]);
 });
 test("unconfirmed loading display prevents network and replacement", async () => {
@@ -88,4 +88,24 @@ test("even an edit that leaves the normalized text equal blocks writeback", asyn
   p.read = async () => ({...await read(), rendering});
   assert.equal(await inlineRewrite(p, async () => {rendering="cursor-2";return proposal;}),"changed");
   assert.deepEqual(p.writes,[marker]);
+});
+
+test("credential failure preserves the untouched draft and never calls the model", async () => {
+  const p = fake("claude");
+  assert.equal(await inlineRewrite(p, async () => assert.fail("unexpected model"), undefined,
+    async () => { assert.equal((await p.read()).draft,original); throw new Error("denied"); }),"credential");
+  assert.deepEqual(p.writes,[]);
+});
+test("edits while approving credentials are preserved", async () => {
+  const p = fake("claude");
+  assert.equal(await inlineRewrite(p, async () => assert.fail("unexpected model"), undefined,
+    async () => p.edit("new human input")),"changed");
+  assert.deepEqual(p.writes,[]);
+});
+test("validation failure restores the draft only when the marker is unchanged", async () => {
+  const p = fake("claude");
+  const source = "原因を調べて。修正しない。";
+  p.edit(source);
+  assert.equal(await inlineRewrite(p, async () => proposal),"refused");
+  assert.deepEqual(p.writes,[marker,source]);
 });

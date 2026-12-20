@@ -47,7 +47,23 @@ dofile(root .. "/rex/init.lua")({
 
 ## 任意：Rexの入力欄で書き換える
 
-Rexの設定にモデルと認証情報を指定したうえで、`inline = true` と `rex_binary = "/absolute/path/to/rex"` を追加する。Rexのパスは `command -v rex` で確認。`rex config reload` 後、ローカルのCodex CLIかClaude Codeを選んだ状態で、パレットから **Sharpen: Rewrite draft in place** を実行する。空いているキーがあれば `rex.bind("alt+space", "sharpen_inline")` のように割り当てられる。
+上の手順でキーチェーン項目を作ったら、`init.lua` に以下の **Sharpen設定ブロック全体**を入れる。すでにSharpen設定があれば追記ではなく差し替え、ほかのRex設定は残す。
+
+```lua
+local sharpen_root = "/absolute/path/to/sharpen-cli"
+dofile(sharpen_root .. "/rex/init.lua")({
+  root = sharpen_root,
+  runtime = "/absolute/path/to/node",
+  model = "deepseek-v4.1-flash",
+  credential = "keychain",
+  inline = true,
+  rex_binary = "/absolute/path/to/rex",
+})
+```
+
+3つの絶対パスを自分の環境に置き換える。Nodeは手順1で確認した実体のパス、Rexは `command -v rex` の結果を使う。Bunを使う場合は `runtime` にBunの実行パスを指定し、`bun = true` を足す。
+
+`rex config check && rex config reload` のあと、ローカルのCodex CLIまたはClaude Codeのペインで **Sharpen: Rewrite draft in place** を選ぶ。空いているキーに割り当てるなら、ブロックの下に `rex.bind("alt+space", "sharpen_inline")` を追加する。
 
 **個人用の下書きだけを使う。** この操作自体が、検出した下書きをOpenCode Goに送る合図。2回目の確認画面は出ない。端末の表示は下書きの特定にだけ使い、モデルに送るのは下書きだけ。確認してから送りたい場合は、既存の専用ウィンドウを使う。
 

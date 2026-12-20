@@ -47,7 +47,23 @@ Run `rex config check && rex config reload`, then search the Rex command palette
 
 ## Optional: rewrite in place in Rex
 
-In the same Rex configuration, add `inline = true` and `rex_binary = "/absolute/path/to/rex"` alongside your model and credential settings. Use `command -v rex` to find Rex. After `rex config reload`, run **Sharpen: Rewrite draft in place** while a local Codex CLI or Claude Code pane is focused. You can bind `sharpen_inline` to a free shortcut, for example `rex.bind("alt+space", "sharpen_inline")`.
+After creating the Keychain item above, use this complete **Sharpen block** in your `init.lua`. Replace any earlier Sharpen block rather than adding it twice. Keep your other Rex settings.
+
+```lua
+local sharpen_root = "/absolute/path/to/sharpen-cli"
+dofile(sharpen_root .. "/rex/init.lua")({
+  root = sharpen_root,
+  runtime = "/absolute/path/to/node",
+  model = "deepseek-v4.1-flash",
+  credential = "keychain",
+  inline = true,
+  rex_binary = "/absolute/path/to/rex",
+})
+```
+
+Replace the three absolute paths with your checkout, the resolved Node executable from step 1, and Rex from `command -v rex`. For Bun, set its executable as `runtime` and add `bun = true`.
+
+Run `rex config check && rex config reload`, then choose **Sharpen: Rewrite draft in place** from a local Codex CLI or Claude Code pane. To use a free shortcut, add `rex.bind("alt+space", "sharpen_inline")` below the block.
 
 Use this only with personal drafts. Invoking the action authorizes sending the detected draft to OpenCode Go; there is no second confirmation screen. It reads a terminal snapshot locally to identify the draft, but sends only that draft. The existing preview action still asks for confirmation.
 

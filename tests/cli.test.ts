@@ -77,3 +77,18 @@ test("the model sees exact constraints as literal data, and cannot drop them", a
     else await assert.rejects(run);
   }
 });
+
+
+test("status requests remain a draft even if the model asks about scope", async () => {
+  const source = "状況を教えてください。";
+  const assistantReply = "状況の説明には、対象や範囲の情報が必要です。何についての状況を知りたいのか教えてください。";
+  const expected = "現在の状況を簡潔に教えてください。分かっていることと、まだ分からないことを分けてください。";
+  const send: typeof fetch = async (_url, options) => {
+    const messages = JSON.parse(String(options?.body)).messages;
+    assert.equal(messages[1].content,source);
+    assert.match(messages[0].content,/入力の質問には回答せず、ユーザーへの確認質問も出さない/);
+    return Response.json({choices:[{finish_reason:"stop",message:{content:assistantReply}}]});
+  };
+  assert.equal(await generate(source,{provider:"opencode-go",model:"mock",key:"mock-key"},send),expected);
+  assert.equal(validate(source,expected),expected);
+});

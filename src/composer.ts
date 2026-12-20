@@ -8,7 +8,7 @@ const claudeStatus = /^ +\uf09b [^\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]{
 const unsafe = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
 const attachment = /\[(?:Image|Pasted(?: Content)?|File|Attachment)\b/i;
 
-export function locateComposer(screen: string, agent: Agent) {
+export function locateComposer(screen: string, agent: Agent, allowEmpty = false) {
   if (screen.length > 256_000) return null;
   const rows = screen.replace(/\r\n/g, "\n").split("\n").map(r => r.replace(/\x1b\[[0-9;:]*m/g, ""));
   const totalRows = rows.length;
@@ -52,11 +52,15 @@ export function locateComposer(screen: string, agent: Agent) {
     }
   }
   if (!row || unsafe.test(row)) return null;
+  if (allowEmpty && agent === "claude" &&
+      /^ *❯(?:[ \u00a0]+(?:Try (?:"[^"\r\n]+"|“[^”\r\n]+”))?)? *$/u.test(row) && !history) {
+    return {draft:"", below, history, inputStart:row.indexOf("❯") + 3};
+  }
   // Rex may right-pad rendered rows.
   const draft = prompt[agent].exec(row)?.[1]?.replace(/ +$/u, "");
   if (!draft || !draft.trim() || /^(?:[!/]|Ask Codex to do anything$|Try |Enter a prompt)/i.test(draft) ||
       attachment.test(draft)) return null;
-  return {draft, below, history};
+  return {draft, below, history, inputStart:null};
 }
 
 export function readComposer(screen: string, agent: Agent): string | null {

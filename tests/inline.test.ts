@@ -112,7 +112,7 @@ test("validation failure restores the draft only when the marker is unchanged", 
 
 test("rewrites only the selected Claude history entry through Rex without Enter", async () => {
   const source = "保存後の並び順を調べて。修正しない。";
-  const proposal = "保存後に並び順が変わる原因を調べて。修正しない。";
+  const proposal = "保存後に並び順が変わる原因を調べて。\n修正しない。";
   const line = "─".repeat(66);
   let composer = source;
   let history = true;
@@ -125,7 +125,7 @@ test("rewrites only the selected Claude history entry through Rex without Enter"
     if (method.endsWith(".modes")) return {modes:[{name:"bracketed_paste",set:true}]};
     if (method.endsWith(".size")) return {rows:6,columns:100};
     if (method.endsWith(".format") && payload.args.format === "vt") {
-      return {eof:true,content:background + "\x1b[3;16H"};
+      return {eof:true,content:background + (composer ? "\x1b[3;16H" : "\x1b[3;3H")};
     }
     if (method.endsWith(".format")) return {eof:true,content:[
       background,
@@ -137,9 +137,17 @@ test("rewrites only the selected Claude history entry through Rex without Enter"
     ].join("\n")};
     if (method.endsWith(".write")) {
       const data: string = payload.args.data;
-      assert.match(data,/^\x05\x15\x1b\[200~[^\r\n]+\x1b\[201~$/u);
-      composer = data.slice(8,-6);
-      history = false;
+      if (data === "\x05") assert.equal(composer,marker);
+      else if (data === "\x7f".repeat([...marker].length)) composer = "";
+      else if (data.startsWith("\x05\x15")) {
+        assert.match(data,/^\x05\x15\x1b\[200~[^\r\n]+\x1b\[201~$/u);
+        composer = data.slice(8,-6);
+        history = false;
+      } else {
+        assert.equal(composer,"");
+        assert.match(data,/^\x1b\[200~[^\r]+\x1b\[201~$/u);
+        composer = data.slice(6,-6);
+      }
       return {bytes_written:Buffer.byteLength(data)};
     }
     assert.fail(method);

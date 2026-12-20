@@ -9,7 +9,7 @@ import {locateComposer} from "./composer.ts";
 
 type Agent = "codex" | "claude";
 type Snapshot = { agent: Agent; identity: string; draft: string; rendering?: string };
-type Port = { read(): Promise<Snapshot | null>; replace(text: string): Promise<void> };
+type Port = { read(): Promise<Snapshot | null>; replace(text: string, original?: Snapshot): Promise<void> };
 export const marker = "⏳ Sharpening...";
 
 export async function inlineRewrite(port: Port, model: (draft: string) => Promise<string>,
@@ -26,7 +26,7 @@ export async function inlineRewrite(port: Port, model: (draft: string) => Promis
   const sameRendering = (a: Snapshot | null, b: Snapshot | null) => a?.rendering === b?.rendering;
   const restore = async () => {
     const s = await port.read();
-    if (loading && same(s, marker) && sameRendering(s, loading)) await port.replace(original.draft);
+    if (loading && same(s, marker) && sameRendering(s, loading)) await port.replace(original.draft, s!);
   };
   try { await prepare?.(); } catch { return "credential"; }
   try {
@@ -58,7 +58,7 @@ export async function inlineRewrite(port: Port, model: (draft: string) => Promis
     if (/^[!/]/u.test(proposal.trimStart()) || proposal === marker) return await reject("refused");
     const after = await port.read();
     if (!same(after, marker) || !sameRendering(after, loading)) return "changed";
-    await port.replace(proposal);
+    await port.replace(proposal, after!);
     return "applied";
   } catch {
     try { await restore(); } catch { /* Do not retry a terminal write. */ }
@@ -79,40 +79,62 @@ function program(p: any): Agent | null {
 export function rexPort(call: RexCall, sid: string, bid: string, uid: number): Port {
   const terminal = (method: string, args: object = {}) =>
     call("com.superlogical.terminal." + method, {session_id:sid, block_id:bid, args});
+  async function write(data: string) {
+    if ((await terminal("write",{data}))?.bytes_written !== Buffer.byteLength(data))
+      throw new Error("Rex did not queue the full replacement.");
+  }
+  async function read(allowEmpty = false): Promise<Snapshot | null> {
+    const p = (await terminal("process"))?.foreground;
+    const agent = program(p);
+    if (!agent || p.user_id !== uid || !Number.isSafeInteger(p.pid) || p.pid <= 1) return null;
+    const input = await terminal("input_mode");
+    if (input?.canonical !== false || input.echo !== false) return null;
+    const modes = await terminal("modes");
+    if (!Array.isArray(modes?.modes) || !modes.modes.some((m: any) =>
+      (m?.name === "bracketed_paste" || (m?.number === 2004 && !m?.ansi)) && m.set === true)) return null;
+    const screen = await terminal("format", {format:"text",trim:true,unwrap:false,max_bytes:262144});
+    // Rex may include scrollback; keep it local.
+    if (typeof screen?.content !== "string" || screen.id != null || screen.eof === false) return null;
+    const composer = locateComposer(screen.content, agent, allowEmpty);
+    if (!composer) return null;
+    const vt = await terminal("format", {format:"vt",extra_cursor:true,max_bytes:262144});
+    if (typeof vt?.content !== "string" || vt.id != null || vt.eof === false) return null;
+    const cursor = /\x1b\[(\d+);(\d+)H$/u.exec(vt.content);
+    const size = await terminal("size");
+    const row = Number(cursor?.[1]), column = Number(cursor?.[2]);
+    if (!Number.isSafeInteger(size?.rows) || !Number.isSafeInteger(size?.columns) ||
+        !Number.isSafeInteger(row) || row < 1 || row !== size.rows - composer.below ||
+        !Number.isSafeInteger(column) || column < 1 || column > size.columns ||
+        (composer.inputStart !== null && column !== composer.inputStart)) return null;
+    const rendering = JSON.stringify([composer.history, column, size.columns]);
+    const ident = (x: any) => JSON.stringify([x?.pid,x?.user_id,x?.path,x?.invoked_path,x?.script,x?.cwd]);
+    if (ident((await terminal("process"))?.foreground) !== ident(p)) return null;
+    return {agent, identity:ident(p), draft:composer.draft, rendering};
+  }
   return {
-    async read() {
-      const p = (await terminal("process"))?.foreground;
-      const agent = program(p);
-      if (!agent || p.user_id !== uid || !Number.isSafeInteger(p.pid) || p.pid <= 1) return null;
-      const input = await terminal("input_mode");
-      if (input?.canonical !== false || input.echo !== false) return null;
-      const modes = await terminal("modes");
-      if (!Array.isArray(modes?.modes) || !modes.modes.some((m: any) =>
-        (m?.name === "bracketed_paste" || (m?.number === 2004 && !m?.ansi)) && m.set === true)) return null;
-      const screen = await terminal("format", {format:"text",trim:true,unwrap:false,max_bytes:262144});
-      // Rex may include scrollback; keep it local.
-      if (typeof screen?.content !== "string" || screen.id != null || screen.eof === false) return null;
-      const composer = locateComposer(screen.content, agent);
-      if (!composer) return null;
-      const vt = await terminal("format", {format:"vt",extra_cursor:true,max_bytes:262144});
-      if (typeof vt?.content !== "string" || vt.id != null || vt.eof === false) return null;
-      const cursor = /\x1b\[(\d+);(\d+)H$/u.exec(vt.content);
-      const size = await terminal("size");
-      const row = Number(cursor?.[1]), column = Number(cursor?.[2]);
-      if (!Number.isSafeInteger(size?.rows) || !Number.isSafeInteger(size?.columns) ||
-          !Number.isSafeInteger(row) || row < 1 || row !== size.rows - composer.below ||
-          !Number.isSafeInteger(column) || column < 1 || column > size.columns) return null;
-      const rendering = JSON.stringify([composer.history, column, size.columns]);
-      const ident = (x: any) => JSON.stringify([x?.pid,x?.user_id,x?.path,x?.invoked_path,x?.script,x?.cwd]);
-      if (ident((await terminal("process"))?.foreground) !== ident(p)) return null;
-      return {agent, identity:ident(p), draft:composer.draft, rendering};
-    },
-    async replace(next) {
-      const t = checked(next);
-      // Clear and paste in one write; do not press Enter.
-      const data = "\x05\x15\x1b[200~" + t + "\x1b[201~";
-      if ((await terminal("write",{data}))?.bytes_written !== Buffer.byteLength(data))
-        throw new Error("Rex did not queue the full replacement.");
+    read,
+    async replace(next, previous) {
+      const paste = "\x1b[200~" + checked(next) + "\x1b[201~";
+      if (previous?.agent !== "claude" || previous.draft !== marker) {
+        await write("\x05\x15" + paste);
+        return;
+      }
+      await write("\x05");
+      const end = await read();
+      if (end?.identity !== previous.identity || end.draft !== marker)
+        throw new Error("The loading marker is no longer selected.");
+      await write("\x7f".repeat([...marker].length));
+      for (let i = 0; i < 8; i++) {
+        const state = await read(true);
+        if (state?.identity !== previous.identity) break;
+        if (state.draft === "") {
+          await write(paste);
+          return;
+        }
+        if (state.draft !== marker) break;
+        await sleep(40);
+      }
+      throw new Error("Claude Code did not clear the loading marker.");
     },
   };
 }

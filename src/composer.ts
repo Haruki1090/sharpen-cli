@@ -21,7 +21,6 @@ export function readComposer(screen: string, agent: Agent): string | null {
       row = rows.pop();
       if (!rule.test(rows.pop() ?? "")) return null;
     } else {
-      // Earlier unboxed versions show a shortcut footer even with a draft.
       const originalRows = screen.replace(/\r\n/g, "\n").split("\n").filter(r => !blank(r));
       if (!codexFooter.test(originalRows.at(-1) ?? "")) return null;
       row = rows.pop();
@@ -31,7 +30,6 @@ export function readComposer(screen: string, agent: Agent): string | null {
       if (near.slice(lastResponse + 1).some(r => /^ *[›❯] /u.test(r))) return null;
     }
     if (rows.slice(-8).some(r => /^ *(?:[•·] )?Working\b.*\besc to interrupt\b/i.test(r))) return null;
-    /* matched either a closed box or a strictly identified unboxed cursor */
   } else {
     if (claudeFooter.test(rows.at(-1) ?? "")) { rows.pop(); popBlanks(); }
     if (!rule.test(rows.pop() ?? "")) return null;
@@ -39,8 +37,7 @@ export function readComposer(screen: string, agent: Agent): string | null {
     if (!rule.test(rows.pop() ?? "")) return null;
   }
   if (!row || unsafe.test(row)) return null;
-  // Terminal formatting may right-pad visible rows. The capture does not
-  // distinguish those padding cells from trailing typed spaces.
+  // Rex may right-pad rendered rows.
   const draft = prompt[agent].exec(row)?.[1]?.replace(/ +$/u, "");
   if (!draft || !draft.trim() || /^(?:[!/]|Ask Codex to do anything$|Try |Enter a prompt)/i.test(draft) ||
       attachment.test(draft)) return null;

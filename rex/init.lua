@@ -1,4 +1,3 @@
--- Load explicitly from local Rex init.lua. Never inspect existing panes.
 return function(opts)
   assert(type(opts) == "table", "sharpen: pass a configuration table")
   assert(type(opts.root) == "string" and opts.root:sub(1,1) == "/", "sharpen: root must be absolute")

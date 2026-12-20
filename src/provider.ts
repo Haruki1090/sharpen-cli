@@ -25,7 +25,6 @@ function responseText(provider: Provider, payload: unknown): string | null {
   if (provider === "openai") {
     if (data.status !== "completed" || data.error || data.incomplete_details) return null;
     const outputs = arr(data.output).map(object);
-    // Reasoning items can accompany a complete assistant message; never emit them.
     const messages = outputs.filter(item => item.type !== "reasoning");
     if (messages.length !== 1) return null;
     const [message] = messages;

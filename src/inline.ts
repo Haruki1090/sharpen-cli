@@ -79,8 +79,7 @@ export function rexPort(call: RexCall, sid: string, bid: string, uid: number): P
       if (!Array.isArray(modes?.modes) || !modes.modes.some((m: any) =>
         (m?.name === "bracketed_paste" || (m?.number === 2004 && !m?.ansi)) && m.set === true)) return null;
       const screen = await terminal("format", {format:"text",trim:true,unwrap:false,max_bytes:262144});
-      // Older Rex releases can return scrollback in this response. Never log it,
-      // write it to disk, or pass it to the model. Reject truncated responses.
+      // Rex may include scrollback; keep it local.
       if (typeof screen?.content !== "string" || screen.id != null || screen.eof === false) return null;
       const draft = readComposer(screen.content, agent);
       if (draft === null) return null;
@@ -93,8 +92,7 @@ export function rexPort(call: RexCall, sid: string, bid: string, uid: number): P
     },
     async replace(next) {
       const t = checked(next);
-      // Single write: end of line, delete to start, then bracketed paste.
-      // No ordinary Enter key is sent. Embedded newlines are inside the paste.
+      // Clear and paste in one write; do not press Enter.
       const data = "\x05\x15\x1b[200~" + t + "\x1b[201~";
       if ((await terminal("write",{data}))?.bytes_written !== Buffer.byteLength(data))
         throw new Error("Rex did not queue the full replacement.");

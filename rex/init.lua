@@ -39,6 +39,37 @@ return function(opts)
     assert(opts.credential == "env" or opts.credential == "keychain", "sharpen: invalid credential mode")
   end
 
+  if opts.inline then
+    assert(type(opts.model) == "string" and opts.model:match("^[%w][%w_.:/%-]*$"), "sharpen: inline requires model")
+    assert(type(opts.rex_binary) == "string" and opts.rex_binary:sub(1,1) == "/", "sharpen: inline requires an absolute rex_binary")
+    local running = {}
+    rex.action{
+      name = "sharpen_inline",
+      title = "Sharpen: Rewrite draft in place",
+      description = "Sends the focused local Codex or Claude Code draft to your configured OpenCode Go model. Does not press Enter.",
+      run = function(ctx)
+        if ctx.server ~= nil or not ctx.session_id or not ctx.block_id then
+          error("Sharpen needs a focused local Codex or Claude Code pane.")
+        end
+        if running[ctx.block_id] then error("Sharpen is already running in this pane.") end
+        running[ctx.block_id] = true
+        local argv = {opts.runtime}
+        if opts.bun then
+          argv[#argv+1] = "--no-env-file"
+          argv[#argv+1] = "run"
+        end
+        for _, arg in ipairs({opts.root .. "/src/inline.ts", opts.rex_binary, ctx.session_id, ctx.block_id,
+          opts.model, opts.credential or "env"}) do argv[#argv+1] = arg end
+        local ok, result = pcall(rex.exec, argv, {cwd=opts.root, timeout=75, stdout=false, stderr=false,
+          env={REX_SERVER=false, REX_SESSION=false, REX_BLOCK=false, REX_CLIENT=false}})
+        running[ctx.block_id] = nil
+        if not ok or not result or not result.ok then
+          error("Sharpen stopped: draft unavailable, changed, or rewrite failed. Nothing was submitted to the coding agent.")
+        end
+      end,
+    }
+  end
+
   if opts.model ~= nil then
     assert(type(opts.model) == "string" and opts.model:match("^[%w][%w_.:/%-]*$"), "sharpen: invalid model id")
     rex.action{

@@ -1,0 +1,48 @@
+type Agent = "codex" | "claude";
+const prompt = {codex: /^ *› (.+)$/u, claude: /^ *❯[ \u00a0](.+)$/u};
+const rule = /^ *─{8,} *$/u;
+const codexFooter = /^ +\? for shortcuts(?: +\d{1,3}% context left)? *$/u;
+const claudeFooter = /^ +(?:\? for shortcuts|(?:⏵⏵|⏸) (?:accept edits on|plan mode on|bypass permissions on|auto mode on)(?: \(shift\+tab to cycle\))?(?:[ ·]+[^\x00-\x1f]*)?) *$/u;
+const unsafe = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
+const attachment = /\[(?:Image|Pasted(?: Content)?|File|Attachment)\b/i;
+
+export function readComposer(screen: string, agent: Agent): string | null {
+  if (screen.length > 256_000) return null;
+  const rows = screen.replace(/\r\n/g, "\n").split("\n").map(r => r.replace(/\x1b\[[0-9;:]*m/g, ""));
+  const blank = (r: string) => /^ *$/.test(r);
+  const popBlanks = () => { while (rows.length && blank(rows.at(-1)!)) rows.pop(); };
+  popBlanks();
+
+  let row: string | undefined;
+  if (agent === "codex") {
+    if (codexFooter.test(rows.at(-1) ?? "")) { rows.pop(); popBlanks(); }
+    if (rule.test(rows.at(-1) ?? "")) {
+      rows.pop();
+      row = rows.pop();
+      if (!rule.test(rows.pop() ?? "")) return null;
+    } else {
+      // Earlier unboxed versions show a shortcut footer even with a draft.
+      const originalRows = screen.replace(/\r\n/g, "\n").split("\n").filter(r => !blank(r));
+      if (!codexFooter.test(originalRows.at(-1) ?? "")) return null;
+      row = rows.pop();
+      if (rows.length && !blank(rows.at(-1)!)) return null;
+      const near = rows.slice(-8);
+      const lastResponse = near.findLastIndex(r => /^ *• /u.test(r));
+      if (near.slice(lastResponse + 1).some(r => /^ *[›❯] /u.test(r))) return null;
+    }
+    if (rows.slice(-8).some(r => /^ *(?:[•·] )?Working\b.*\besc to interrupt\b/i.test(r))) return null;
+    /* matched either a closed box or a strictly identified unboxed cursor */
+  } else {
+    if (claudeFooter.test(rows.at(-1) ?? "")) { rows.pop(); popBlanks(); }
+    if (!rule.test(rows.pop() ?? "")) return null;
+    row = rows.pop();
+    if (!rule.test(rows.pop() ?? "")) return null;
+  }
+  if (!row || unsafe.test(row)) return null;
+  // Terminal formatting may right-pad visible rows. The capture does not
+  // distinguish those padding cells from trailing typed spaces.
+  const draft = prompt[agent].exec(row)?.[1]?.replace(/ +$/u, "");
+  if (!draft || !draft.trim() || /^(?:[!/]|Ask Codex to do anything$|Try |Enter a prompt)/i.test(draft) ||
+      attachment.test(draft)) return null;
+  return draft;
+}

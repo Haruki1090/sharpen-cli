@@ -44,3 +44,11 @@ Run `rex config check && rex config reload`, then search the Rex command palette
 
    Without `model`, Rex registers only the startup check. Use the [OpenCode Go API model ID](https://models.opencode.ai/providers/opencode-go/) without the `opencode-go/` prefix. DeepSeek Flash requires [Global regions](https://opencode.ai/docs/console/go/#enable-restricted-models) in your personal workspace.
 3. Open **Sharpen: 貼り付けた下書きを整える（OpenCode Go）**. Paste a fictional draft first, enter `::end` on its own line, then enter the confirmation code shown. If macOS asks, choose **Allow Once**. Review the proposal and copy it manually. Do not send company drafts through a personal key.
+
+## Optional: rewrite in place in Rex
+
+In the same Rex configuration, add `inline = true` and `rex_binary = "/absolute/path/to/rex"` alongside your model and credential settings. Use `command -v rex` to find Rex. After `rex config reload`, run **Sharpen: Rewrite draft in place** while a local Codex CLI or Claude Code pane is focused. You can bind `sharpen_inline` to a free shortcut, for example `rex.bind("alt+space", "sharpen_inline")`.
+
+Use this only with personal drafts. Invoking the action authorizes sending the detected draft to OpenCode Go; there is no second confirmation screen. It reads a terminal snapshot locally to identify the draft, but sends only that draft. The existing preview action still asks for confirmation.
+
+The inline action targets recognized **single-line** composers. It does not touch shells, remote panes, or unrecognized layouts. If it sees an edit while waiting, it leaves the current input alone. On a request failure it restores the original only if its loading text is still in the same composer. Review the result and press Enter yourself.

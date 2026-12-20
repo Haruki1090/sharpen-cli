@@ -23,3 +23,15 @@ configure{root="/tmp/sharpen", runtime="/opt/bin/node", model="test-model", cred
 actions.sharpen_review.run({})
 assert(table.concat(opened.command, " ") == "/opt/bin/node /tmp/sharpen/src/cli.ts --interactive --provider opencode-go --model test-model --credential keychain")
 assert(not pcall(configure, {root="/tmp/sharpen", runtime="/opt/bin/node", credential="keychain"}))
+local child
+rex.exec = function(argv, opts)
+  child = {argv=argv,opts=opts}
+  return {ok=true}
+end
+assert(not actions.sharpen_inline)
+configure{root="/tmp/sharpen",runtime="/opt/bin/node",model="test-model",credential="keychain",inline=true,rex_binary="/opt/bin/rex"}
+assert(not pcall(actions.sharpen_inline.run,{server="remote",session_id="s",block_id="b"}))
+assert(not child)
+actions.sharpen_inline.run({session_id="session:0001",block_id="block:0002"})
+assert(table.concat(child.argv," ") == "/opt/bin/node /tmp/sharpen/src/inline.ts /opt/bin/rex session:0001 block:0002 test-model keychain")
+assert(child.opts.stdout == false and child.opts.stderr == false and child.opts.env.REX_SERVER == false)

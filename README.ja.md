@@ -44,3 +44,11 @@ dofile(root .. "/rex/init.lua")({
 
    `model` がないと起動チェックだけが表示される。[OpenCode GoのAPI用モデルID](https://models.opencode.ai/providers/opencode-go/)には `opencode-go/` を付けない。DeepSeek Flashには、個人ワークスペースで[Globalリージョンの許可](https://opencode.ai/docs/console/go/#enable-restricted-models)が必要。
 3. **Sharpen: 貼り付けた下書きを整える（OpenCode Go）** を開く。最初は架空の下書きを貼り、別の行に `::end`、続いて画面に出た確認コードを入力する。macOSに聞かれたら「今回のみ許可」を選ぶ。提案は読んでから手でコピーする。会社の下書きは個人キーで送らない。
+
+## 任意：Rexの入力欄で書き換える
+
+Rexの設定にモデルと認証情報を指定したうえで、`inline = true` と `rex_binary = "/absolute/path/to/rex"` を追加する。Rexのパスは `command -v rex` で確認。`rex config reload` 後、ローカルのCodex CLIかClaude Codeを選んだ状態で、パレットから **Sharpen: Rewrite draft in place** を実行する。空いているキーがあれば `rex.bind("alt+space", "sharpen_inline")` のように割り当てられる。
+
+**個人用の下書きだけを使う。** この操作自体が、検出した下書きをOpenCode Goに送る合図。2回目の確認画面は出ない。端末の表示は下書きの特定にだけ使い、モデルに送るのは下書きだけ。確認してから送りたい場合は、既存の専用ウィンドウを使う。
+
+対応するのは、判別できた**1行の入力欄**。シェル、リモート、判別できない画面には書き込まない。処理中に入力が変わったら上書きしない。失敗時は同じ入力欄に読み込み表示が残っている場合だけ元文を戻す。提案は読み直し、送信は自分で押す。

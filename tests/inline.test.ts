@@ -1,0 +1,91 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { inlineRewrite, marker } from "../src/inline.ts";
+
+const original = "Check the fixture";
+const proposal = "Inspect the fixture and report the observed result.";
+function fake(agent: "codex" | "claude" = "codex") {
+  let draft = original;
+  let identity = "same-pid";
+  const writes: string[] = [];
+  return {
+    writes,
+    edit: (text: string) => { draft = text; },
+    swap: () => { identity = "new-pid"; },
+    async read() { return {agent,identity,draft}; },
+    async replace(text: string) { writes.push(text); draft = text; },
+  };
+}
+
+for (const agent of ["codex","claude"] as const) {
+  test(agent + " loading marker then proposal, no submit", async () => {
+    const p = fake(agent);
+    assert.equal(await inlineRewrite(p, async draft => {assert.equal(draft,original); return proposal;}), "applied");
+    assert.deepEqual(p.writes,[marker,proposal]);
+  });
+}
+test("change during request is preserved", async () => {
+  const p = fake();
+  assert.equal(await inlineRewrite(p, async () => {p.edit("new human input");return proposal;}),"changed");
+  assert.deepEqual(p.writes,[marker]);
+});
+test("provider failure restores only the surviving marker", async () => {
+  const p = fake();
+  assert.equal(await inlineRewrite(p, async () => {throw new Error("provider");}),"failed");
+  assert.deepEqual(p.writes,[marker,original]);
+});
+test("never restore into a replacement process", async () => {
+  const p = fake("claude");
+  assert.equal(await inlineRewrite(p, async () => {p.swap();throw new Error("provider");}),"failed");
+  assert.deepEqual(p.writes,[marker]);
+});
+test("unconfirmed loading display prevents network and replacement", async () => {
+  let requested = false;
+  const p = fake();
+  p.replace = async (text) => {p.writes.push(text);};
+  assert.equal(await inlineRewrite(p, async () => {requested=true;return proposal;},async () => {}),"not-rendered");
+  assert.deepEqual(p.writes,[marker]);
+  assert.equal(requested,false);
+});
+test("commands, multiline and unknown composers never replace or call model", async () => {
+  for (const text of ["/review","!git status","a\nb",marker]) {
+    const p = fake(); p.edit(text);
+    assert.equal(await inlineRewrite(p, async () => assert.fail("unexpected model invocation")),"unsupported");
+    assert.deepEqual(p.writes,[]);
+  }
+});
+
+import { rexPort } from "../src/inline.ts";
+test("Rex writes one bracketed paste without Enter; IDs are pinned", async () => {
+  const calls: any[] = [];
+  const p = rexPort(async (method,params: any) => {
+    calls.push({method,params});
+    return {bytes_written:Buffer.byteLength(params.args.data)};
+  },"session:01","block:02",501);
+  await p.replace("candidate\nsecond line");
+  assert.deepEqual(calls,[{method:"com.superlogical.terminal.write",params:{
+    session_id:"session:01",block_id:"block:02",
+    args:{data:"\x05\x15\x1b[200~candidate\nsecond line\x1b[201~"},
+  }}]);
+});
+test("shell, cooked/no-echo, truncated screen and other user fail closed", async () => {
+  for (const kind of ["shell","cooked","truncated","other-user"]) {
+    const p = rexPort(async (method) => {
+      if (method.endsWith(".process")) return {foreground:{pid:33,user_id:kind==="other-user"?502:501,path:kind==="shell"?"/bin/zsh":"/bin/codex"}};
+      if (method.endsWith(".input_mode")) return {canonical:kind==="cooked",echo:false};
+      if (method.endsWith(".modes")) return {modes:[{name:"bracketed_paste",set:true}]};
+      if (kind==="truncated" && method.endsWith(".format")) return {id:1,content:"\n› draft\n\n  ? for shortcuts"};
+      assert.fail("unexpected read/write: "+method);
+    },"session:01","block:02",501);
+    assert.equal(await p.read(),null);
+  }
+});
+
+test("even an edit that leaves the normalized text equal blocks writeback", async () => {
+  const p = fake();
+  const read = p.read.bind(p);
+  let rendering = "cursor-1";
+  p.read = async () => ({...await read(), rendering});
+  assert.equal(await inlineRewrite(p, async () => {rendering="cursor-2";return proposal;}),"changed");
+  assert.deepEqual(p.writes,[marker]);
+});

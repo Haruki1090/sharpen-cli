@@ -1,0 +1,129 @@
+import {execFile} from "node:child_process";
+import {createHash} from "node:crypto";
+import {basename, isAbsolute} from "node:path";
+import {pathToFileURL} from "node:url";
+import {setTimeout as sleep} from "node:timers/promises";
+import {checked, generate, validate} from "./core.ts";
+import {credential} from "./credential.ts";
+import {readComposer} from "./composer.ts";
+
+type Agent = "codex" | "claude";
+type Snapshot = { agent: Agent; identity: string; draft: string; rendering?: string };
+type Port = { read(): Promise<Snapshot | null>; replace(text: string): Promise<void> };
+export const marker = "⏳ Sharpening...";
+
+export async function inlineRewrite(port: Port, model: (draft: string) => Promise<string>, wait = () => sleep(70)) {
+  const original = await port.read();
+  if (!original || original.draft === marker || original.draft.includes("\n") ||
+      /^[!/]/u.test(original.draft.trimStart())) return "unsupported";
+  let draft: string;
+  try { draft = checked(original.draft); } catch { return "unsupported"; }
+  const same = (s: Snapshot | null, text: string) =>
+    s?.agent === original.agent && s.identity === original.identity && s.draft === text;
+  let attempted = false;
+  let loading: Snapshot | null = null;
+  const sameRendering = (a: Snapshot | null, b: Snapshot | null) => a?.rendering === b?.rendering;
+  const restore = async () => {
+    const s = await port.read();
+    if (attempted && loading && same(s, marker) && sameRendering(s, loading)) await port.replace(original.draft);
+  };
+  try {
+    const before = await port.read();
+    if (!same(before, original.draft) || !sameRendering(before, original)) return "changed";
+    attempted = true;
+    await port.replace(marker);
+
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const snapshot = await port.read();
+      if (same(snapshot, marker)) { loading = snapshot; break; }
+      if (snapshot && !same(snapshot, original.draft)) return "changed";
+      await wait();
+    }
+    if (!loading) return "not-rendered";
+    const proposal = validate(draft, await model(draft));
+    if (/^[!/]/u.test(proposal.trimStart()) || proposal === marker) {
+      await restore(); return "refused";
+    }
+    const after = await port.read();
+    if (!same(after, marker) || !sameRendering(after, loading)) return "changed";
+    await port.replace(proposal);
+    return "applied";
+  } catch {
+    try { await restore(); } catch { /* Do not retry a terminal write. */ }
+    return "failed";
+  }
+}
+
+type RexCall = (method: string, payload: object) => Promise<any>;
+function program(p: any): Agent | null {
+  const paths = [p?.path, p?.invoked_path, p?.script].filter((x): x is string => typeof x === "string");
+  const names = paths.map(x => basename(x));
+  if (names.some(x => /^codex(?:-(?:aarch64|x86_64)-apple-darwin)?$/u.test(x))) return "codex";
+  if (names.some(x => x === "claude") ||
+    (typeof p?.path === "string" && /\/\.local\/share\/claude\/versions\/[^/]+$/u.test(p.path))) return "claude";
+  return null;
+}
+
+export function rexPort(call: RexCall, sid: string, bid: string, uid: number): Port {
+  const terminal = (method: string, args: object = {}) =>
+    call("com.superlogical.terminal." + method, {session_id:sid, block_id:bid, args});
+  return {
+    async read() {
+      const p = (await terminal("process"))?.foreground;
+      const agent = program(p);
+      if (!agent || p.user_id !== uid || !Number.isSafeInteger(p.pid) || p.pid <= 1) return null;
+      const input = await terminal("input_mode");
+      if (input?.canonical !== false || input.echo !== false) return null;
+      const modes = await terminal("modes");
+      if (!Array.isArray(modes?.modes) || !modes.modes.some((m: any) =>
+        (m?.name === "bracketed_paste" || (m?.number === 2004 && !m?.ansi)) && m.set === true)) return null;
+      const screen = await terminal("format", {format:"text",trim:true,unwrap:false,max_bytes:262144});
+      // Older Rex releases can return scrollback in this response. Never log it,
+      // write it to disk, or pass it to the model. Reject truncated responses.
+      if (typeof screen?.content !== "string" || screen.id != null || screen.eof === false) return null;
+      const draft = readComposer(screen.content, agent);
+      if (draft === null) return null;
+      const vt = await terminal("format", {format:"vt",extra_cursor:true,max_bytes:262144});
+      if (typeof vt?.content !== "string" || vt.id != null || vt.eof === false) return null;
+      const rendering = createHash("sha256").update(vt.content).digest("hex");
+      const ident = (x: any) => JSON.stringify([x?.pid,x?.user_id,x?.path,x?.invoked_path,x?.script,x?.cwd]);
+      if (ident((await terminal("process"))?.foreground) !== ident(p)) return null;
+      return {agent, identity:ident(p), draft, rendering};
+    },
+    async replace(next) {
+      const t = checked(next);
+      // Single write: end of line, delete to start, then bracketed paste.
+      // No ordinary Enter key is sent. Embedded newlines are inside the paste.
+      const data = "\x05\x15\x1b[200~" + t + "\x1b[201~";
+      if ((await terminal("write",{data}))?.bytes_written !== Buffer.byteLength(data))
+        throw new Error("Rex did not queue the full replacement.");
+    },
+  };
+}
+
+function rexCall(binary: string): RexCall {
+  return (method,payload) => new Promise((resolve,reject) => {
+    const child = execFile(binary,["--autostart=false","api","call",method,"-"],
+      {encoding:"utf8",timeout:4500,maxBuffer:300000,killSignal:"SIGKILL",shell:false},
+      (err,out) => {
+        if (err) { reject(new Error("Rex terminal request failed.")); return; }
+        try { resolve(JSON.parse(out)); } catch { reject(new Error("Invalid Rex response.")); }
+      });
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(JSON.stringify(payload));
+  });
+}
+
+async function cli() {
+  const [binary,sid,bid,model,mode] = process.argv.slice(2);
+  if (!binary || !isAbsolute(binary) || !/^session:[0-9a-f-]+$/iu.test(sid ?? "") ||
+      !/^block:[0-9a-f-]+$/iu.test(bid ?? "") || !/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/u.test(model ?? "") ||
+      (mode !== "keychain" && mode !== "env") || typeof process.getuid !== "function") {
+    process.exitCode = 1; return;
+  }
+  const result = await inlineRewrite(rexPort(rexCall(binary),sid,bid,process.getuid()),
+    async draft => generate(draft,model,await credential(mode)));
+  if (result !== "applied") process.exitCode = 1;
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  cli().catch(() => { process.exitCode = 1; });

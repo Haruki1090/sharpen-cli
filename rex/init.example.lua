@@ -5,6 +5,8 @@ dofile(root .. "/rex/init.lua")({
   root = root,
   runtime = "/absolute/path/to/bun",
   bun = true,
-  -- credential = "keychain", -- macOS キーチェーンを使う場合だけ（既定は env）
+  -- credential = "keychain",
+  -- inline = true,
+  -- rex_binary = "/absolute/path/to/rex", -- macOS キーチェーンを使う場合だけ（既定は env）
   -- model = "your-opencode-go-model-id",
 })

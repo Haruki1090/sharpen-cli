@@ -1,12 +1,11 @@
 import {execFile} from "node:child_process";
-import {createHash} from "node:crypto";
 import {basename, isAbsolute} from "node:path";
 import {pathToFileURL} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
 import {checked, rewriteInstructions, validate} from "./core.ts";
 import {credential} from "./credential.ts";
 import {isProvider, requestRewrite, RewriteRequestError} from "./provider.ts";
-import {readComposer} from "./composer.ts";
+import {locateComposer} from "./composer.ts";
 
 type Agent = "codex" | "claude";
 type Snapshot = { agent: Agent; identity: string; draft: string; rendering?: string };
@@ -23,6 +22,7 @@ export async function inlineRewrite(port: Port, model: (draft: string) => Promis
   const same = (s: Snapshot | null, text: string) =>
     s?.agent === original.agent && s.identity === original.identity && s.draft === text;
   let loading: Snapshot | null = null;
+  let firstMarker: Snapshot | null = null;
   const sameRendering = (a: Snapshot | null, b: Snapshot | null) => a?.rendering === b?.rendering;
   const restore = async () => {
     const s = await port.read();
@@ -36,8 +36,13 @@ export async function inlineRewrite(port: Port, model: (draft: string) => Promis
 
     for (let attempt = 0; attempt < 12; attempt++) {
       const snapshot = await port.read();
-      if (same(snapshot, marker)) { loading = snapshot; break; }
-      if (snapshot && !same(snapshot, original.draft)) return "changed";
+      if (same(snapshot, marker)) {
+        if (firstMarker && sameRendering(snapshot, firstMarker)) { loading = snapshot; break; }
+        firstMarker = snapshot;
+      } else {
+        firstMarker = null;
+        if (snapshot && !same(snapshot, original.draft)) return "changed";
+      }
       await wait();
     }
     if (!loading) return "not-rendered";
@@ -87,14 +92,20 @@ export function rexPort(call: RexCall, sid: string, bid: string, uid: number): P
       const screen = await terminal("format", {format:"text",trim:true,unwrap:false,max_bytes:262144});
       // Rex may include scrollback; keep it local.
       if (typeof screen?.content !== "string" || screen.id != null || screen.eof === false) return null;
-      const draft = readComposer(screen.content, agent);
-      if (draft === null) return null;
+      const composer = locateComposer(screen.content, agent);
+      if (!composer) return null;
       const vt = await terminal("format", {format:"vt",extra_cursor:true,max_bytes:262144});
       if (typeof vt?.content !== "string" || vt.id != null || vt.eof === false) return null;
-      const rendering = createHash("sha256").update(vt.content).digest("hex");
+      const cursor = /\x1b\[(\d+);(\d+)H$/u.exec(vt.content);
+      const size = await terminal("size");
+      const row = Number(cursor?.[1]), column = Number(cursor?.[2]);
+      if (!Number.isSafeInteger(size?.rows) || !Number.isSafeInteger(size?.columns) ||
+          !Number.isSafeInteger(row) || row < 1 || row !== size.rows - composer.below ||
+          !Number.isSafeInteger(column) || column < 1 || column > size.columns) return null;
+      const rendering = JSON.stringify([composer.history, column, size.columns]);
       const ident = (x: any) => JSON.stringify([x?.pid,x?.user_id,x?.path,x?.invoked_path,x?.script,x?.cwd]);
       if (ident((await terminal("process"))?.foreground) !== ident(p)) return null;
-      return {agent, identity:ident(p), draft, rendering};
+      return {agent, identity:ident(p), draft:composer.draft, rendering};
     },
     async replace(next) {
       const t = checked(next);

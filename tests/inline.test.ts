@@ -116,17 +116,23 @@ test("rewrites only the selected Claude history entry through Rex without Enter"
   const line = "─".repeat(66);
   let composer = source;
   let history = true;
+  let status = "9%";
+  let background = "Not the selected history entry";
   const sent: string[] = [];
   const p = rexPort(async (method, payload: any) => {
     if (method.endsWith(".process")) return {foreground:{pid:33,user_id:501,path:"/bin/claude"}};
     if (method.endsWith(".input_mode")) return {canonical:false,echo:false};
     if (method.endsWith(".modes")) return {modes:[{name:"bracketed_paste",set:true}]};
+    if (method.endsWith(".size")) return {rows:6,columns:100};
+    if (method.endsWith(".format") && payload.args.format === "vt") {
+      return {eof:true,content:background + "\x1b[3;16H"};
+    }
     if (method.endsWith(".format")) return {eof:true,content:[
-      "Not the selected history entry",
+      background,
       history ? "─── History 2/13 " + line : line,
       "❯ " + composer,
       line,
-      "  \uf09b main  fixture-repo  3*0  Opus 4.7  $0.07 ¥11 9%",
+      "  \uf09b main  fixture-repo  3*0  Opus 4.7  $0.07 ¥11 " + status,
       "  ⏵⏵ auto mode on (shift+tab to cycle)",
     ].join("\n")};
     if (method.endsWith(".write")) {
@@ -141,8 +147,26 @@ test("rewrites only the selected Claude history entry through Rex without Enter"
   assert.equal(await inlineRewrite(p, async draft => {
     sent.push(draft);
     assert.equal(composer,marker);
+    background = "Terminal status redrew outside the composer";
+    status = "10%";
     return proposal;
   }),"applied");
   assert.deepEqual(sent,[source]);
   assert.equal(composer,proposal);
+});
+
+test("Rex requires the cursor inside the recognized composer", async () => {
+  const divider = "─".repeat(30);
+  const screen = [divider,"❯ draft",divider,"  ? for shortcuts"].join("\n");
+  for (const [sequence,ok] of [["\x1b[2;4H",true],["\x1b[3;4H",false],["",false]] as const) {
+    const p = rexPort(async (method, payload: any) => {
+      if (method.endsWith(".process")) return {foreground:{pid:33,user_id:501,path:"/bin/claude"}};
+      if (method.endsWith(".input_mode")) return {canonical:false,echo:false};
+      if (method.endsWith(".modes")) return {modes:[{name:"bracketed_paste",set:true}]};
+      if (method.endsWith(".size")) return {rows:4,columns:30};
+      if (method.endsWith(".format")) return {eof:true,content:payload.args.format === "text" ? screen : sequence};
+      assert.fail(method);
+    },"session:01","block:02",501);
+    assert.equal(Boolean(await p.read()),ok);
+  }
 });

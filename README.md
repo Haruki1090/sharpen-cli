@@ -21,13 +21,16 @@ dofile(root .. "/rex/init.lua")({
   root = root,
   runtime = "/path/to/node",
   -- model = "deepseek-v4.1-flash",
+  -- credential = "keychain",
 })
 ```
 
 `rex config check && rex config reload` を実行し、パレットで **Sharpen: オフラインデモ** を選ぶ。Rex内のターミナルなら `rex do sharpen_demo` でも開ける。
 
-## 自分の下書きを整える
+## 自分の下書きを整える（macOS）
 
-`model` を有効にし、Rexの起動環境に個人のOpenCode Goキーを `OPENCODE_GO_API_KEY` として用意して再読み込みする。キーは設定ファイルに書かない。**Sharpen: 貼り付けた下書きを整える（OpenCode Go）** を開き、下書き → 別行に `::end` → 確認コードの順に入力する。
+1. 「キーチェーンアクセス」で「ログイン」を選び、新規パスワード項目を作る。項目名は `sharpen-cli.opencode-go`、アカウント名は `opencode-go`、パスワード欄に個人のOpenCode Goキーを入力する。キーは `init.lua` やシェル履歴に書かない。
+2. 上の `model` と `credential` のコメントを外し、Rexの設定を再読み込みする。
+3. パレットの **Sharpen: 貼り付けた下書きを整える（OpenCode Go）** を開く。下書き → 別行に `::end` → 確認コードの順に入力し、提案を読んで手でコピーする。
 
-`model` がなければ固定デモのみで、外部送信はない。実APIは未検証。最初は架空の下書きだけで試し、会社データは使わない。[OpenCode Goの利用条件](https://opencode.ai/docs/console/go/)
+キーは送信確認の後にだけ取得する。macOSにアクセスを聞かれたら、意図した試行のときだけ「今回のみ許可」（または「許可」）を選ぶ。「常に許可」は不要。許可を取り消した場合は送信しない。`model` を省略すれば固定デモのみ。会社データは使わない。[OpenCode Go](https://opencode.ai/docs/console/go/)

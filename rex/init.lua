@@ -34,6 +34,11 @@ return function(opts)
     run = function(ctx) open(ctx, {"--demo"}) end,
   }
 
+  if opts.credential ~= nil then
+    assert(opts.model ~= nil, "sharpen: credential requires model")
+    assert(opts.credential == "env" or opts.credential == "keychain", "sharpen: invalid credential mode")
+  end
+
   if opts.model ~= nil then
     assert(type(opts.model) == "string" and opts.model:match("^[%w][%w_.:/%-]*$"), "sharpen: invalid model id")
     rex.action{
@@ -41,9 +46,13 @@ return function(opts)
       title = "Sharpen: 貼り付けた下書きを整える（OpenCode Go）",
       description = "専用画面に貼り付けた文だけを確認後に送信し、提案を表示します。",
       run = function(ctx)
-        open(ctx, {"--interactive", "--provider", "opencode-go", "--model", opts.model})
+        local flags = {"--interactive", "--provider", "opencode-go", "--model", opts.model}
+        if opts.credential then
+          flags[#flags + 1] = "--credential"
+          flags[#flags + 1] = opts.credential
+        end
+        open(ctx, flags)
       end,
     }
   end
 end
-

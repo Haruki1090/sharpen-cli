@@ -5,5 +5,6 @@ dofile(root .. "/rex/init.lua")({
   root = root,
   runtime = "/absolute/path/to/bun",
   bun = true,
+  -- credential = "keychain", -- macOS キーチェーンを使う場合だけ（既定は env）
   -- model = "your-opencode-go-model-id",
 })

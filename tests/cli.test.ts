@@ -29,3 +29,22 @@ test('bad provider responses stay fail-closed',async()=>{
   await assert.rejects(()=>generate(EXAMPLE,'mock','mock-key',send),/完了/);
 });
 
+
+test('one-file boundary is retained; widening fails', ()=>{
+  const source = "対象は @src/estimate.ts だけ変更する。";
+  assert.equal(validate(source, source+"変更後は動作を確認する。"),source+"変更後は動作を確認する。");
+  assert.throws(()=>validate(source,"対象は @src/estimate.ts と他ファイルを変更する。"));
+});
+test('conditional fix is retained; removing its condition fails', ()=>{
+  const source = "ログで原因が確認できた場合だけ修正する。";
+  assert.equal(validate(source,"ログを調べる。"+source),"ログを調べる。"+source);
+  assert.throws(()=>validate(source,"ログを調べ、それから修正する。"));
+});
+test('bad draft precedes any Keychain access', ()=>{
+  const r=run(['--provider','opencode-go','--model','mock','--credential','keychain'], "api_key=hypothetical_fake_test_only");
+  assert.equal(r.status,1); assert.match(r.stderr,/認証情報らしい値/); assert.equal(r.stdout,'');
+});
+test('offline demo refuses credential flag before access', ()=>{
+  const r=run(['--demo','--credential','keychain']);
+  assert.equal(r.status,1); assert.match(r.stderr,/デモと実API/); assert.equal(r.stdout,'');
+});

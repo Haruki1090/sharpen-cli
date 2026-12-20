@@ -18,3 +18,8 @@ actions.sharpen_review.run({})
 assert(table.concat(opened.command, " ") == "/opt/bin/bun --no-env-file run /tmp/sharpen/src/cli.ts --interactive --provider opencode-go --model test-model")
 print("Rex action contract OK (mocked API)")
 
+
+configure{root="/tmp/sharpen", runtime="/opt/bin/node", model="test-model", credential="keychain"}
+actions.sharpen_review.run({})
+assert(table.concat(opened.command, " ") == "/opt/bin/node /tmp/sharpen/src/cli.ts --interactive --provider opencode-go --model test-model --credential keychain")
+assert(not pcall(configure, {root="/tmp/sharpen", runtime="/opt/bin/node", credential="keychain"}))

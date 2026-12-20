@@ -2,7 +2,7 @@ import os,pty,re,select,subprocess,time
 pid,fd=pty.fork()
 if pid==0:
     os.environ["OPENCODE_GO_API_KEY"]="mock-never-sent"
-    os.execvp("node",["node","src/cli.ts","--interactive","--provider","opencode-go","--model","test"])
+    os.execvp("node",["node","src/cli.ts","--interactive","--provider","opencode-go","--model","test","--credential","keychain"])
 def wait(target):
     data=b""
     end=time.monotonic()+5
@@ -18,4 +18,3 @@ buf=wait("送信していません".encode())
 _,s=os.waitpid(pid,0)
 assert os.waitstatus_to_exitcode(s)==1
 print("PTY cancel OK: old send word does not authorize; no network")
-

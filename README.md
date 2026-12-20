@@ -30,7 +30,7 @@ dofile(root .. "/rex/init.lua")({
 
 **Note:** With fnm, `command -v node` may point to a temporary shell-specific path under `fnm_multishells`. Use the resolved path from the last command instead.
 
-Run `rex config check && rex config reload`, then search the Rex command palette for **Sharpen: オフラインデモ**. If it is missing, check that the reload printed `generation:`. A successful config check alone does not load the action. From a terminal inside Rex, you can also run `rex do sharpen_demo`.
+Run `rex config check && rex config reload`, then search the Rex command palette for **Sharpen: Startup check**. If it is missing, check that the reload printed `generation:`. A successful config check alone does not load the action. From a terminal inside Rex, you can also run `rex do sharpen_demo`.
 
 ## 2. Configure a model and start using Sharpen
 
@@ -43,9 +43,11 @@ Run `rex config check && rex config reload`, then search the Rex command palette
    ```
 
    Without `model`, Rex registers only the startup check. Use the [OpenCode Go API model ID](https://models.opencode.ai/providers/opencode-go/) without the `opencode-go/` prefix. DeepSeek Flash requires [Global regions](https://opencode.ai/docs/console/go/#enable-restricted-models) in your personal workspace.
-3. Open **Sharpen: 貼り付けた下書きを整える（OpenCode Go）**. Paste a fictional draft first, enter `::end` on its own line, then enter the confirmation code shown. If macOS asks, choose **Allow Once**. Review the proposal and copy it manually. Do not send company drafts through a personal key.
+3. Open **Sharpen: Review a draft (OpenCode Go)**. Paste a fictional draft first, enter `::end` on its own line, then enter the confirmation code shown. If macOS asks, choose **Allow Once**. Review the proposal and copy it manually. Do not send company drafts through a personal key.
 
 ## Optional: rewrite in place in Rex
+
+Use the repository’s `main` branch for inline rewriting. The `v1.0.0` ZIP supports only the separate review window.
 
 After creating the Keychain item above, use this complete **Sharpen block** in your `init.lua`. Replace any earlier Sharpen block rather than adding it twice. Keep your other Rex settings.
 

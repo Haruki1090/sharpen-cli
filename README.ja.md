@@ -30,7 +30,7 @@ dofile(root .. "/rex/init.lua")({
 
 **注意：** fnmを使っていると、`command -v node` は `fnm_multishells` 以下の一時パスを返すことがある。上の最後のコマンドで出たNode本体のパスを使う。
 
-`rex config check && rex config reload` を実行し、Rexのパレットで **Sharpen: オフラインデモ** を検索する。出てこないときは、再読み込みで `generation:` が表示されたか確認する。設定チェックだけでは反映されない。Rex内のターミナルから `rex do sharpen_demo` でも開ける。
+`rex config check && rex config reload` を実行し、Rexのパレットで **Sharpen: Startup check** を検索する。出てこないときは、再読み込みで `generation:` が表示されたか確認する。設定チェックだけでは反映されない。Rex内のターミナルから `rex do sharpen_demo` でも開ける。
 
 ## 2. モデルを設定して使い始める
 
@@ -43,9 +43,11 @@ dofile(root .. "/rex/init.lua")({
    ```
 
    `model` がないと起動チェックだけが表示される。[OpenCode GoのAPI用モデルID](https://models.opencode.ai/providers/opencode-go/)には `opencode-go/` を付けない。DeepSeek Flashには、個人ワークスペースで[Globalリージョンの許可](https://opencode.ai/docs/console/go/#enable-restricted-models)が必要。
-3. **Sharpen: 貼り付けた下書きを整える（OpenCode Go）** を開く。最初は架空の下書きを貼り、別の行に `::end`、続いて画面に出た確認コードを入力する。macOSに聞かれたら「今回のみ許可」を選ぶ。提案は読んでから手でコピーする。会社の下書きは個人キーで送らない。
+3. **Sharpen: Review a draft (OpenCode Go)** を開く。最初は架空の下書きを貼り、別の行に `::end`、続いて画面に出た確認コードを入力する。macOSに聞かれたら「今回のみ許可」を選ぶ。提案は読んでから手でコピーする。会社の下書きは個人キーで送らない。
 
 ## 任意：Rexの入力欄で書き換える
+
+入力欄内で書き換えるには、リポジトリの `main` を使う。`v1.0.0` のZIPは専用ウィンドウ方式のみ。
 
 上の手順でキーチェーン項目を作ったら、`init.lua` に以下の **Sharpen設定ブロック全体**を入れる。すでにSharpen設定があれば追記ではなく差し替え、ほかのRex設定は残す。
 

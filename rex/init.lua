@@ -29,8 +29,8 @@ return function(opts)
 
   rex.action{
     name = "sharpen_demo",
-    title = "Sharpen: オフラインデモ",
-    description = "架空の原文と書き換え例を専用ウィンドウで表示します。",
+    title = "Sharpen: Startup check",
+    description = "Show a fixed example in a separate window without calling a model.",
     run = function(ctx) open(ctx, {"--demo"}) end,
   }
 
@@ -74,8 +74,8 @@ return function(opts)
     assert(type(opts.model) == "string" and opts.model:match("^[%w][%w_.:/%-]*$"), "sharpen: invalid model id")
     rex.action{
       name = "sharpen_review",
-      title = "Sharpen: 貼り付けた下書きを整える（OpenCode Go）",
-      description = "専用画面に貼り付けた文だけを確認後に送信し、提案を表示します。",
+      title = "Sharpen: Review a draft (OpenCode Go)",
+      description = "Paste a draft into a separate window, confirm the API request, and review the proposal.",
       run = function(ctx)
         local flags = {"--interactive", "--provider", "opencode-go", "--model", opts.model}
         if opts.credential then
